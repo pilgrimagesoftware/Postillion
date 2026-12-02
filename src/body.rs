@@ -5,13 +5,9 @@ use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
 use crate::report::Report;
 
-/// The description, the diagnostics fenced so GitHub keeps their lines, then
-/// each attached log in full.
+/// The description, the diagnostics under a rule, then each attached log in full.
 pub fn issue_body(report: &Report) -> String {
-    let mut body = format!(
-        "{}\n\n### Diagnostics\n\n```\n{}\n```\n",
-        report.description, report.diagnostics
-    );
+    let mut body = base_body(report);
     for attachment in &report.attachments {
         body.push_str(&format!(
             "\n### {}\n\n```\n{}\n```\n",
@@ -24,10 +20,7 @@ pub fn issue_body(report: &Report) -> String {
 /// [`issue_body`] with logs named rather than carried. A compose URL that long
 /// is refused by the browser.
 pub fn compose_body(report: &Report) -> String {
-    let mut body = format!(
-        "{}\n\n### Diagnostics\n\n```\n{}\n```\n",
-        report.description, report.diagnostics
-    );
+    let mut body = base_body(report);
     if !report.attachments.is_empty() {
         body.push_str("\n### Attached logs\n\n");
         for attachment in &report.attachments {
@@ -48,6 +41,14 @@ pub fn compose_url(repo: &str, report: &Report) -> String {
         url.push_str(&format!("&labels={}", encode(label)));
     }
     url
+}
+
+/// The description, then the app's diagnostics under a rule when it gave any.
+fn base_body(report: &Report) -> String {
+    if report.diagnostics.is_empty() {
+        return report.description.clone();
+    }
+    format!("{}\n\n---\n{}\n", report.description, report.diagnostics)
 }
 
 fn encode(text: &str) -> String {

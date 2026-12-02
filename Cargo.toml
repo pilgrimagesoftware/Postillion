@@ -2,7 +2,10 @@
 name = "postillion"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
+repository = "https://github.com/pilgrimagesoftware/Postillion"
 
 [dependencies]
+gpui-kit = "=0.7.0"
 percent-encoding = "2.3.2"
 regex = "1.13.2"

@@ -1,29 +1,39 @@
 # Postillion
 
-Shared "report an issue" logic for the Pilgrimage Software GPUI apps. Fernrohr, Knot and Libri migrate onto it.
+Shared "report an issue" library for the Pilgrimage Software GPUI apps. Fernrohr and Knot migrate onto it; Libri is separate.
 
 ## What it does
 
 - Scrubs attached logs and diagnostics: tokens, session ids, emails, tool arguments and the home directory.
 - Composes the issue body and a pre-filled GitHub compose URL.
 - Files through `gh issue create`, falling back to the browser when `gh` is missing or signed out.
+- Provides the Report Issue GPUI dialog (`postillion::ui`).
 - Turns features on and off per app.
 
 ## Usage
 
+Dialog, from an app's action handler (defer it when the handler runs inside a window update):
+
 ```rust
-use postillion::{Attachment, Config, GhRunner, Report, submit};
+use postillion::{Config, ui};
+use postillion::ui::{Diagnostic, Prefill, ReportContext};
 
-let mut config = Config::new("pilgrimagesoftware/Fernrohr-App")?;
-config.features.logs = false;
-
-let report = Report {
-    title: "Crash on start".into(),
-    description: "It crashed.".into(),
+let context = ReportContext {
+    config: Config::new("pilgrimagesoftware/Fernrohr-App")?,
+    diagnostics: vec![Diagnostic { label: "Version".into(), value: "0.15.0".into() }],
     label: Some("bug".into()),
-    diagnostics: "macOS 26.1, aarch64".into(),
-    attachments: vec![Attachment { name: "app.log".into(), text: log_text }],
+    gh_path: || login_shell_path().to_string(),
 };
+cx.defer(move |cx| ui::open(cx, context, None));
+// For a failed action: ui::open(cx, context, Some(Prefill::of(&message, Some(&detail))))
+```
+
+Headless submission, without the dialog:
+
+```rust
+use postillion::{Config, GhRunner, Report, submit};
+
+let config = Config::new("pilgrimagesoftware/Fernrohr-App")?;
 let runner = GhRunner::new(login_shell_path);
 let outcome = submit(&config, &report, &runner, open_url, home_dir.as_deref());
 ```
@@ -34,9 +44,13 @@ let outcome = submit(&config, &report, &runner, open_url, home_dir.as_deref());
 
 | Feature            | Default | Effect when off                          |
 |--------------------|---------|------------------------------------------|
-| `diagnostics`      | on      | Diagnostics section left out of the body |
-| `logs`             | on      | Attached logs dropped                    |
+| `diagnostics`      | on      | Diagnostics left out of the body and dialog |
+| `logs`             | on      | Attached logs dropped (the dialog attaches none) |
 | `browser_fallback` | on      | Returns `Unavailable` instead of opening the browser |
+
+## License
+
+MIT. See `LICENSE`.
 
 ## Development
 

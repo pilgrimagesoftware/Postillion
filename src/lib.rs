@@ -1,12 +1,13 @@
 //! Shared "report an issue" logic for the Pilgrimage Software GPUI apps:
 //! scrubbing attached logs, composing the issue body and compose URL, and
-//! filing through `gh` with a browser fallback.
+//! filing through `gh` with a browser fallback, and the Report Issue dialog.
 
 pub mod body;
 pub mod forge;
 pub mod report;
 pub mod scrub;
 pub mod submit;
+pub mod ui;
 
 pub use forge::{ForgeRunner, GhRunner};
 pub use report::{Attachment, Config, ConfigError, Features, Report};
