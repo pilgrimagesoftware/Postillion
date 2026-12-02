@@ -1,0 +1,23 @@
+name: Prepare Release
+
+permissions:
+  contents: write
+  pull-requests: write
+
+on:
+  workflow_dispatch:
+
+jobs:
+  prepare:
+    uses: pilgrimagesoftware/github-actions/.github/workflows/rust-prepare-release.yaml@master
+    with:
+      project-number: 12
+      base-branch: master
+      reviewer: paulyhedral
+      release-label: release
+      commit-files: "Cargo.toml Cargo.lock CHANGELOG.md"
+      auto-merge: true
+      merge-method: merge
+    secrets:
+      PSW_CI_APP_ID: ${{ secrets.PSW_CI_APP_ID }}
+      PSW_CI_PRIVATE_KEY: ${{ secrets.PSW_CI_PRIVATE_KEY }}

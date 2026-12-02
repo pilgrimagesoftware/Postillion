@@ -1,0 +1,37 @@
+name: Release
+
+permissions:
+  contents: write
+  # rust-release.yaml declares id-token: write unconditionally (for crates.io
+  # OIDC trusted publishing), even though publish-to-crates-io is false here -
+  # the caller must still grant it, or GitHub refuses to start the run.
+  id-token: write
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re-)run the release for, e.g. v0.1.0"
+        required: true
+        type: string
+
+jobs:
+  release:
+    uses: pilgrimagesoftware/github-actions/.github/workflows/rust-release.yaml@master
+    with:
+      tag: ${{ inputs.tag }}
+      test-args: "--workspace"
+      publish-to-crates-io: false
+      # gpui-kit (the dialog's dependency) links GUI libraries, which the bare
+      # release runner lacks; without them the pre-publish cargo test can't link.
+      linux-packages: >-
+        libasound2-dev libfontconfig-dev libwayland-dev libxkbcommon-x11-dev
+        libvulkan1 libgtk-3-dev libsecret-1-dev mesa-vulkan-drivers
+      release-branch: master
+      merge-back-branch: develop
+    secrets:
+      PSW_CI_APP_ID: ${{ secrets.PSW_CI_APP_ID }}
+      PSW_CI_PRIVATE_KEY: ${{ secrets.PSW_CI_PRIVATE_KEY }}
