@@ -65,3 +65,7 @@ Formatting uses the pinned nightly rustfmt (`RUSTFMT_NIGHTLY` in the Makefile) b
 ## Branches
 
 Git-flow: `master` holds releases, `develop` takes feature branches, merged by PR with CI green.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately per [SECURITY.md](SECURITY.md). Participation follows the [Code of Conduct](CODE_OF_CONDUCT.md).
