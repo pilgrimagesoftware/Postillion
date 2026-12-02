@@ -2,9 +2,8 @@ name: Release
 
 permissions:
   contents: write
-  # rust-release.yaml declares id-token: write unconditionally (for crates.io
-  # OIDC trusted publishing), even though publish-to-crates-io is false here -
-  # the caller must still grant it, or GitHub refuses to start the run.
+  # rust-release.yaml requests id-token: write for crates.io OIDC trusted
+  # publishing; the caller must grant it, or GitHub refuses to start the run.
   id-token: write
 
 on:
@@ -24,7 +23,7 @@ jobs:
     with:
       tag: ${{ inputs.tag }}
       test-args: "--workspace"
-      publish-to-crates-io: false
+      publish-to-crates-io: true
       # gpui-kit (the dialog's dependency) links GUI libraries, which the bare
       # release runner lacks; without them the pre-publish cargo test can't link.
       linux-packages: >-
