@@ -1,6 +1,6 @@
 # Postillion
 
-Shared "report an issue" library for the Pilgrimage Software GPUI apps. Fernrohr and Knot migrate onto it; Libri is separate.
+Shared "report an issue" library for the Pilgrimage Software GPUI apps.
 
 ## What it does
 
