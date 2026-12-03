@@ -516,3 +516,70 @@ struct Draft {
     kind: usize,
     screenshots: Vec<PathBuf>,
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use std::path::Path;
+
+    use super::{ReportContext, https_url, reveal_all};
+    use crate::report::Config;
+
+    static REVEALED: AtomicUsize = AtomicUsize::new(0);
+
+    fn reveal_all_ok(_: &Path) -> bool {
+        REVEALED.fetch_add(1, Ordering::SeqCst);
+        true
+    }
+
+    fn reveal_one_fails(path: &Path) -> bool {
+        REVEALED.fetch_add(1, Ordering::SeqCst);
+        !path.ends_with("bad.png")
+    }
+
+    fn context(reveal: Option<fn(&Path) -> bool>) -> ReportContext {
+        ReportContext {
+            config: Config::new("o/r").unwrap(),
+            diagnostics: vec![],
+            label: None,
+            kinds: vec![],
+            logs: vec![],
+            gh_path: String::new,
+            lookup: None,
+            reveal,
+        }
+    }
+
+    #[test]
+    fn reveal_all_reports_success_and_shows_every_file() {
+        REVEALED.store(0, Ordering::SeqCst);
+        let files = [Path::new("/a/one.png"), Path::new("/a/two.png")];
+        assert!(reveal_all(&context(Some(reveal_all_ok)), &files));
+        assert_eq!(REVEALED.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn one_failed_reveal_fails_the_set_but_the_rest_are_still_shown() {
+        REVEALED.store(0, Ordering::SeqCst);
+        let files = [Path::new("/a/bad.png"), Path::new("/a/good.png")];
+        assert!(!reveal_all(&context(Some(reveal_one_fails)), &files));
+        assert_eq!(REVEALED.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn no_hook_cannot_show_files_but_nothing_to_show_is_fine() {
+        assert!(!reveal_all(&context(None), &[Path::new("/a/one.png")]));
+        assert!(reveal_all(&context(None), &[]));
+    }
+
+    #[test]
+    fn only_https_issue_urls_are_opened() {
+        assert_eq!(
+            https_url("https://github.com/o/r/issues/1"),
+            Some("https://github.com/o/r/issues/1")
+        );
+        assert_eq!(https_url("file:///etc/passwd"), None);
+        assert_eq!(https_url("javascript:alert(1)"), None);
+    }
+}
