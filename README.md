@@ -29,7 +29,7 @@ cx.defer(move |cx| ui::open(cx, context, None));
 // For a failed action: ui::open(cx, context, Some(Prefill::of(&message, Some(&detail))))
 ```
 
-Text: every string in the dialog is looked up through `ReportContext::lookup`, a `fn(&str) -> Option<String>` called with one of the keys below. Return `None` for the English default. `{issue}` and `{reason}` are filled in by Postillion. Renaming a key is a breaking change. The diagnostics lines are shown as `label value` with the app's own labels, so that separator is not localizable.
+Text: every string in the dialog is looked up through `ReportContext::lookup`, a `fn(&str) -> Option<String>` called with one of the keys below. Return `None` for the English default. `{issue}` and `{reason}` are filled in by Postillion. Renaming a key is a breaking change. The diagnostics use the app's own labels: the dialog shows each as `label value` (a space) and the issue body writes `**label:** value`, so neither separator is localizable.
 
 | Key                                  | English default                                              | Placeholders |
 |--------------------------------------|--------------------------------------------------------------|--------------|
@@ -40,8 +40,8 @@ Text: every string in the dialog is looked up through `ReportContext::lookup`, a
 | `report_issue.description_placeholder` | Steps to reproduce, and what you expected instead.         |              |
 | `report_issue.cancel`                | Cancel                                                       |              |
 | `report_issue.report`                | Report                                                       |              |
-| `report_issue.reporting`             | Reporting...                                                 |              |
-| `report_issue.route.checking`        | Checking for the GitHub CLI...                               |              |
+| `report_issue.reporting`             | Reporting…                                                  |              |
+| `report_issue.route.checking`        | Checking for the GitHub CLI…                                |              |
 | `report_issue.route.gh`              | Report files the issue with the GitHub CLI (gh).             |              |
 | `report_issue.route.browser`         | Report opens a prefilled issue in your browser.              |              |
 | `report_issue.route.unavailable`     | Report needs the GitHub CLI (gh), which is missing or signed out. |         |
