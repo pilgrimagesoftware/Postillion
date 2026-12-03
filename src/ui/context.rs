@@ -1,8 +1,8 @@
 //! What an app hands the Report Issue dialog.
 
-use super::kind::Kind;
+use super::kind::{Kind, label_for};
 use super::text::Lookup;
-use crate::report::Config;
+use crate::report::{Config, Report};
 
 /// One diagnostics line, such as the app's version or platform.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,4 +33,81 @@ pub fn diagnostics_markdown(diagnostics: &[Diagnostic]) -> String {
         .iter()
         .map(|diagnostic| format!("**{}:** {}\n", diagnostic.label, diagnostic.value))
         .collect()
+}
+
+impl ReportContext {
+    /// The hints for report kind `index`; the defaults when the context has
+    /// no such kind.
+    pub fn placeholders(&self, index: usize) -> (String, String) {
+        self.kinds
+            .get(index)
+            .cloned()
+            .unwrap_or_default()
+            .placeholders(self.lookup)
+    }
+
+    /// The report the dialog files for `subject` and `description` of kind
+    /// `index`, before scrubbing.
+    pub fn report(&self, subject: String, description: String, index: usize) -> Report {
+        Report {
+            title: subject,
+            description,
+            label: label_for(&self.kinds, index, self.label.as_deref()),
+            diagnostics: diagnostics_markdown(&self.diagnostics),
+            attachments: Vec::new(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::body::compose_url;
+    use crate::ui::Kind;
+
+    fn context(kinds: Vec<Kind>, label: Option<&str>) -> ReportContext {
+        ReportContext {
+            config: Config::new("o/r").unwrap(),
+            diagnostics: vec![],
+            label: label.map(str::to_string),
+            kinds,
+            gh_path: String::new,
+            lookup: None,
+        }
+    }
+
+    fn kinds() -> Vec<Kind> {
+        ["bug", "enhancement"]
+            .map(|label| Kind {
+                name: label.into(),
+                label: Some(label.into()),
+                subject_placeholder: Some(format!("{label} subject")),
+                ..Kind::default()
+            })
+            .to_vec()
+    }
+
+    #[test]
+    fn chosen_kind_label_reaches_report_and_compose_url() {
+        let context = context(kinds(), Some("fallback"));
+        let report = context.report("t".into(), "d".into(), 1);
+        assert_eq!(report.label.as_deref(), Some("enhancement"));
+        assert!(compose_url("o/r", &report).ends_with("&labels=enhancement"));
+    }
+
+    #[test]
+    fn no_kinds_files_under_context_label() {
+        let report = context(vec![], Some("bug")).report("t".into(), "d".into(), 0);
+        assert_eq!(report.label.as_deref(), Some("bug"));
+    }
+
+    #[test]
+    fn first_kind_placeholders_apply_from_the_start() {
+        assert_eq!(context(kinds(), None).placeholders(0).0, "bug subject");
+    }
+
+    #[test]
+    fn no_kinds_use_default_placeholders() {
+        assert_eq!(context(vec![], None).placeholders(0).0, "Subject");
+    }
 }

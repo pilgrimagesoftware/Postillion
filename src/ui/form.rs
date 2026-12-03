@@ -6,8 +6,7 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Selectable as _, WindowExt as _};
 use gpui_kit::*;
 
-use super::context::{ReportContext, diagnostics_markdown};
-use super::kind::label_for;
+use super::context::ReportContext;
 use super::state::{ReportState, Route, fields_filled};
 use super::text::{fill, keys, text};
 use crate::body::{compose_url, issue_body};
@@ -84,14 +83,7 @@ impl Form {
     }
 
     fn choose_kind(&self, index: usize, window: &mut Window, cx: &mut App) {
-        let lookup = self.context.lookup;
-        let kind = self.context.kinds.get(index).cloned().unwrap_or_default();
-        let subject = kind
-            .subject_placeholder
-            .unwrap_or_else(|| text(lookup, keys::SUBJECT_PLACEHOLDER));
-        let description = kind
-            .description_placeholder
-            .unwrap_or_else(|| text(lookup, keys::DESCRIPTION_PLACEHOLDER));
+        let (subject, description) = self.context.placeholders(index);
         self.subject
             .update(cx, |input, cx| input.set_placeholder(subject, window, cx));
         self.description.update(cx, |input, cx| {
@@ -178,14 +170,9 @@ impl Form {
     /// The fields and diagnostics as a report, scrubbed and filtered by the
     /// app's features, so nothing reaches GitHub unscrubbed.
     fn prepared_report(&self, subject: String, description: String, kind: usize) -> Report {
-        Report {
-            title: subject,
-            description,
-            label: label_for(&self.context.kinds, kind, self.context.label.as_deref()),
-            diagnostics: diagnostics_markdown(&self.context.diagnostics),
-            attachments: Vec::new(),
-        }
-        .prepared(&self.context.config.features, home_dir().as_deref())
+        self.context
+            .report(subject, description, kind)
+            .prepared(&self.context.config.features, home_dir().as_deref())
     }
 
     fn file_with_gh(&self, report: &Report, url: &str, window: &mut Window, cx: &mut App) {
