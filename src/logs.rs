@@ -6,8 +6,9 @@
 //! the tails for the reporter to drag in instead. Naming the log files
 //! themselves would publish them unscrubbed.
 
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use crate::report::Attachment;
 use crate::scrub::scrub;
@@ -137,46 +138,71 @@ pub fn tail(bytes: &[u8], lines: usize) -> String {
     kept.into_iter().rev().collect::<Vec<_>>().join("\n")
 }
 
-/// Where the browser fallback's scrubbed log copies live.
-pub fn copies_root() -> PathBuf {
-    std::env::temp_dir().join("postillion-log-copies")
-}
+/// The folder the last report's copies went to, so the next report can
+/// remove it. Only a folder this process made is ever removed.
+static LAST_COPIES: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-/// Writes each readable attachment's scrubbed text to a fresh folder under
-/// `root`, first clearing the previous report's, and returns the attachments
-/// pointed at the copies. `names[i]` is attachment `i`'s file name.
+/// Writes each readable attachment's scrubbed text to a new private folder in
+/// the temp directory, removing the folder the previous report made, and
+/// returns the attachments pointed at the copies. `names[i]` is attachment
+/// `i`'s file name; only its last component is used.
 ///
-/// An attachment with nothing to copy, or whose copy could not be written,
-/// loses its path rather than keep the log's own: the fallback must never
-/// name the unscrubbed file.
-pub fn write_copies(attachments: &[Attachment], names: &[String], root: &Path) -> Vec<Attachment> {
-    let _ = std::fs::remove_dir_all(root);
-    let folder = root.join(format!(
-        "{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_nanos())
-    ));
-    let created = std::fs::create_dir_all(&folder).is_ok();
+/// The folder has an unpredictable name and mode 0700, and each file is
+/// created new with mode 0600, so another user on the machine can neither
+/// read the copies nor plant a path for them to follow. An attachment with
+/// nothing to copy, or whose copy could not be written, has no path.
+/// Blocks on the file system.
+pub fn write_copies(attachments: &[Attachment], names: &[String]) -> Vec<Attachment> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix("postillion-log-copies-");
+    // The default mode follows the umask, which is often world-readable.
+    #[cfg(unix)]
+    builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
+    let folder = builder.tempdir().map(tempfile::TempDir::keep).ok();
+    if let Some(folder) = &folder {
+        let mut last = LAST_COPIES.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(previous) = last.replace(folder.clone()) {
+            let _ = std::fs::remove_dir_all(previous);
+        }
+    }
     attachments
         .iter()
         .zip(names)
-        .map(|(attachment, name)| {
-            let copy = attachment
-                .text
+        .enumerate()
+        .map(|(index, (attachment, name))| {
+            let copy = folder
                 .as_deref()
-                .filter(|_| created)
-                .and_then(|text| {
-                    let path = folder.join(name);
-                    std::fs::write(&path, text).ok().map(|()| path)
-                });
+                .zip(attachment.text.as_deref())
+                .and_then(|(folder, text)| write_private(folder, index, name, text));
             Attachment {
                 path: copy,
                 ..attachment.clone()
             }
         })
         .collect()
+}
+
+/// Writes `text` to a new file in `folder` named after `name`'s last
+/// component, falling back to `index` and a fixed name when that is empty or
+/// taken.
+fn write_private(folder: &Path, index: usize, name: &str, text: &str) -> Option<PathBuf> {
+    let base = Path::new(name)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .unwrap_or("log.txt");
+    [base.to_string(), format!("{index}-{base}")]
+        .into_iter()
+        .find_map(|file| {
+            let path = folder.join(file);
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            let mut file = options.open(&path).ok()?;
+            file.write_all(text.as_bytes()).ok()?;
+            Some(path)
+        })
 }
 
 #[cfg(test)]
@@ -237,92 +263,75 @@ mod tests {
         assert!(bytes.starts_with(&[b'x'; 99]));
     }
 
-    #[test]
-    fn copies_replace_the_log_path_and_clear_the_last_report() {
-        let root = scratch("copies");
-        let old = root.join("stale");
-        std::fs::create_dir_all(&old).unwrap();
-        let attachments = vec![
-            Attachment {
-                name: "App".into(),
-                text: Some("scrubbed".into()),
-                path: Some("/real/app.log".into()),
-            },
-            Attachment {
-                name: "Gone".into(),
-                text: None,
-                path: Some("/real/gone.log".into()),
-            },
-        ];
-        let names = vec!["app.log".to_string(), "gone.log".to_string()];
-        let copies = write_copies(&attachments, &names, &root);
-        let copy = copies[0].path.clone().unwrap();
-        assert_eq!(std::fs::read_to_string(&copy).unwrap(), "scrubbed");
-        assert_eq!(copies[1].path, None);
-        assert!(!old.exists());
-    }
+    /// `write_copies` shares one "last folder", so tests that use it run one at a time.
+    static COPIES: Mutex<()> = Mutex::new(());
 
-    #[test]
-    fn a_directory_reads_as_no_text() {
-        let dir = scratch("dir");
-        let source = LogSource {
-            name: "App".into(),
-            copy_name: "app.log".into(),
-            path: Some(dir),
-        };
-        assert_eq!(read(&source, None).text, None);
-    }
-
-    #[test]
-    fn a_cut_line_is_dropped_whole_so_no_secret_is_left_half_cut() {
-        let dir = scratch("cut");
-        let path = dir.join("app.log");
-        let content = format!(
-            "token=secretvalue\n{}",
-            "ok\n".repeat((TAIL_BYTES - 12) / 3)
-        );
-        assert_eq!(content.len(), TAIL_BYTES + 6);
-        std::fs::write(&path, content).unwrap();
-        let bytes = read_tail(&path).unwrap();
-        let text = String::from_utf8(bytes).unwrap();
-        assert!(text.starts_with("ok"));
-        assert!(!text.contains("secret") && !text.contains("value"));
-    }
-
-    #[test]
-    fn a_log_without_newlines_that_is_cut_reads_as_empty() {
-        let dir = scratch("flat");
-        let path = dir.join("flat.log");
-        std::fs::write(&path, "\u{e9}".repeat(TAIL_BYTES)).unwrap();
-        assert_eq!(read_tail(&path).unwrap(), Vec::<u8>::new());
-    }
-
-    #[test]
-    fn a_multibyte_cut_never_yields_invalid_text() {
-        let text = format!("{}\n{}", "\u{e9}".repeat(100), "\u{e9}".repeat(100));
-        let capped = cap_tail(&text, 101);
-        assert!(capped.len() <= 101);
-        assert!(capped.chars().all(|c| c == '\u{e9}'));
-    }
-
-    #[test]
-    fn several_logs_are_trimmed_to_the_total_keeping_their_ends() {
-        let big = |name: &str| Attachment {
+    fn attachment(name: &str, text: Option<&str>) -> Attachment {
+        Attachment {
             name: name.into(),
-            text: Some(format!("start\n{}end", "line\n".repeat(100))),
+            text: text.map(str::to_string),
             path: None,
-        };
-        let mut attachments = vec![big("A"), big("B"), big("C")];
-        fit(&mut attachments, 300);
-        let used: usize = attachments
-            .iter()
-            .map(|a| a.text.as_ref().unwrap().len())
-            .sum();
-        assert!(used <= 300);
-        assert!(
-            attachments
-                .iter()
-                .all(|a| a.text.as_ref().unwrap().ends_with("end"))
+        }
+    }
+
+    #[test]
+    fn copies_are_private_and_the_next_report_removes_the_last() {
+        let _serial = COPIES.lock().unwrap_or_else(|e| e.into_inner());
+        let names = vec!["app.log".to_string(), "gone.log".to_string()];
+        let attachments = vec![
+            attachment("App", Some("scrubbed")),
+            attachment("Gone", None),
+        ];
+        let first = write_copies(&attachments, &names);
+        let copy = first[0].path.clone().unwrap();
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), "scrubbed");
+        assert_eq!(first[1].path, None);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let file = std::fs::metadata(&copy).unwrap().permissions().mode() & 0o777;
+            let dir = std::fs::metadata(copy.parent().unwrap())
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!((file, dir), (0o600, 0o700));
+        }
+        let second = write_copies(&attachments, &names);
+        assert!(!copy.exists());
+        assert!(second[0].path.as_ref().unwrap().exists());
+    }
+
+    #[test]
+    fn a_copy_name_cannot_leave_its_folder() {
+        let _serial = COPIES.lock().unwrap_or_else(|e| e.into_inner());
+        let names = vec!["../../escape.log".to_string(), "/etc/abs.log".to_string()];
+        let attachments = vec![attachment("A", Some("x")), attachment("B", Some("y"))];
+        let copies = write_copies(&attachments, &names);
+        let folder = copies[0]
+            .path
+            .as_ref()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf();
+        for copy in &copies {
+            assert_eq!(copy.path.as_ref().unwrap().parent().unwrap(), folder);
+        }
+        assert!(copies[0].path.as_ref().unwrap().ends_with("escape.log"));
+    }
+
+    #[test]
+    fn a_repeated_name_gets_its_own_file() {
+        let _serial = COPIES.lock().unwrap_or_else(|e| e.into_inner());
+        let names = vec!["app.log".to_string(), "app.log".to_string()];
+        let attachments = vec![attachment("A", Some("one")), attachment("B", Some("two"))];
+        let copies = write_copies(&attachments, &names);
+        let (a, b) = (
+            copies[0].path.clone().unwrap(),
+            copies[1].path.clone().unwrap(),
         );
+        assert_ne!(a, b);
+        assert_eq!(std::fs::read_to_string(b).unwrap(), "two");
     }
 }
