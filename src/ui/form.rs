@@ -304,7 +304,7 @@ impl Form {
     }
 
     /// Files through `gh` when it is ready, otherwise opens the browser. The
-    /// compose page always names scrubbed copies of the logs, never the logs
+    /// compose page names scrubbed copies of the logs, never the logs
     /// themselves, so a `gh` failure that falls back to it publishes nothing
     /// unscrubbed.
     fn deliver(
@@ -312,28 +312,46 @@ impl Form {
     ) {
         let route = self.state.read(cx).route;
         let (attachments, names): (Vec<_>, Vec<_>) = logs.into_iter().unzip();
-        let copies = if attachments.is_empty() {
-            Vec::new()
-        } else {
-            logs::write_copies(&attachments, &names, &logs::copies_root())
-        };
-        let report = self.prepared_report(&draft, attachments);
-        let browser_report = self.prepared_report(&draft, copies);
-        let url = compose_url(&self.context.config.repo, &browser_report);
         match route {
-            Route::Unavailable => {}
-            Route::Gh => self.file_with_gh(&report, (&url, &browser_report), window, cx),
+            Route::Unavailable => {
+                self.state.update(cx, |state, cx| {
+                    state.sending = false;
+                    cx.notify();
+                });
+                window.refresh();
+            }
+            Route::Gh => self.file_with_gh(draft, (attachments, names), window, cx),
             Route::Checking | Route::Browser => {
-                cx.open_url(&url);
-                let shown = reveal_all(&self.context, &browser_report, true);
-                window.close_dialog(cx);
-                if !shown {
-                    let note = text(self.context.lookup, keys::BROWSER_FILES_BY_HAND);
-                    let title = text(self.context.lookup, keys::TITLE);
-                    window.push_notification(Notification::info(note).title(title), cx);
-                }
+                self.open_in_browser(draft, (attachments, names), window, cx)
             }
         }
+    }
+
+    /// Writes scrubbed log copies off the UI thread, then opens the compose
+    /// page naming them and shows them in the file manager.
+    fn open_in_browser(
+        &self, draft: Draft, (attachments, names): (Vec<Attachment>, Vec<String>),
+        window: &mut Window, cx: &mut App,
+    ) {
+        let copies = cx.background_spawn(async move { copies_of(&attachments, &names) });
+        let form = self.clone();
+        let handle = window.window_handle();
+        cx.spawn(async move |cx| {
+            let copies = copies.await;
+            let _ = handle.update(cx, |_, window, cx| {
+                let handoff = Handoff::new(&draft, &copies);
+                let report = form.prepared_report(&draft, copies);
+                cx.open_url(&compose_url(&form.context.config.repo, &report));
+                let shown = reveal_all(&form.context, &handoff.files(true));
+                window.close_dialog(cx);
+                if !shown {
+                    let note = text(form.context.lookup, keys::BROWSER_FILES_BY_HAND);
+                    let title = text(form.context.lookup, keys::TITLE);
+                    window.push_notification(Notification::info(note).title(title), cx);
+                }
+            });
+        })
+        .detach();
     }
 
     /// The draft as a report, scrubbed and filtered by the app's features, so
@@ -347,26 +365,43 @@ impl Form {
         report.prepared(&self.context.config.features, home_dir().as_deref())
     }
 
+    /// Files through `gh` off the UI thread. When that fails and the browser
+    /// fallback is on, the same task writes the log copies the compose page
+    /// will name; a filed report leaves no copies behind.
     fn file_with_gh(
-        &self, report: &Report, (url, fallback): (&str, &Report), window: &mut Window, cx: &mut App,
+        &self, draft: Draft, (attachments, names): (Vec<Attachment>, Vec<String>),
+        window: &mut Window, cx: &mut App,
     ) {
+        let report = self.prepared_report(&draft, attachments.clone());
         let path = (self.context.gh_path)();
         let repo = self.context.config.repo.clone();
-        let title = report.title.clone();
-        let body = issue_body(report);
-        let label = report.label.clone();
+        let (title, body, label) = (
+            report.title.clone(),
+            issue_body(&report),
+            report.label.clone(),
+        );
+        let fallback = self.context.config.features.browser_fallback;
         let filed = cx.background_spawn(async move {
-            GhRunner::new(path).create_issue(&repo, &title, &body, label.as_deref())
+            let filed = GhRunner::new(path).create_issue(&repo, &title, &body, label.as_deref());
+            let copies = if filed.is_err() && fallback {
+                copies_of(&attachments, &names)
+            } else {
+                Vec::new()
+            };
+            (filed, copies)
         });
+        let form = self.clone();
         let handle = window.window_handle();
-        let url = url.to_string();
-        let context = self.context.clone();
-        let fallback = fallback.clone();
         cx.spawn(async move |cx| {
-            let filed = filed.await;
+            let (filed, copies) = filed.await;
             let _ = handle.update(cx, |_, window, cx| {
                 window.close_dialog(cx);
-                let notification = filed_notification(filed, &url, (&context, &fallback), cx);
+                let handoff = Handoff::new(&draft, &copies);
+                let url = compose_url(
+                    &form.context.config.repo,
+                    &form.prepared_report(&draft, copies),
+                );
+                let notification = filed_notification(filed, &url, (&form.context, &handoff), cx);
                 window.push_notification(notification, cx);
             });
         })
@@ -377,27 +412,46 @@ impl Form {
 /// The dialog's line saying how Report will file, for tests and accessibility.
 const ROUTE_LINE: &str = "report-issue-route";
 
-/// Files `report` hands the reporter to drag in: its screenshots, and with
-/// `with_logs` its scrubbed log copies.
-fn files_to_reveal(report: &Report, with_logs: bool) -> Vec<&Path> {
-    let copies = report
-        .attachments
-        .iter()
-        .filter(|_| with_logs)
-        .filter_map(|a| a.path.as_deref());
-    report
-        .screenshots
-        .iter()
-        .map(PathBuf::as_path)
-        .chain(copies)
-        .collect()
+/// Writes scrubbed copies of the logs; empty when there are none to write.
+fn copies_of(attachments: &[Attachment], names: &[String]) -> Vec<Attachment> {
+    if attachments.is_empty() {
+        Vec::new()
+    } else {
+        logs::write_copies(attachments, names)
+    }
 }
 
-/// Shows those files in the file manager. Whether every one was shown: false
-/// when the app has no way to, or any reveal failed; true when there was
-/// nothing to show.
-fn reveal_all(context: &ReportContext, report: &Report, with_logs: bool) -> bool {
-    let files = files_to_reveal(report, with_logs);
+/// The files a report hands the reporter to drag in, by their real paths: the
+/// chosen screenshots, and the scrubbed log copies. These are not the
+/// display-scrubbed paths a body shows, which a reveal could not open.
+struct Handoff {
+    screenshots: Vec<PathBuf>,
+    copies: Vec<PathBuf>,
+}
+
+impl Handoff {
+    fn new(draft: &Draft, copies: &[Attachment]) -> Self {
+        Self {
+            screenshots: screenshots::filter(&draft.screenshots),
+            copies: copies.iter().filter_map(|copy| copy.path.clone()).collect(),
+        }
+    }
+
+    /// The screenshots, and with `with_logs` the log copies too.
+    fn files(&self, with_logs: bool) -> Vec<&Path> {
+        let copies = self.copies.iter().filter(|_| with_logs);
+        self.screenshots
+            .iter()
+            .chain(copies)
+            .map(PathBuf::as_path)
+            .collect()
+    }
+}
+
+/// Shows `files` in the file manager. Whether every one was shown: false when
+/// the app has no way to, or any reveal failed; true when there was nothing to
+/// show.
+fn reveal_all(context: &ReportContext, files: &[&Path]) -> bool {
     if files.is_empty() {
         return true;
     }
@@ -415,7 +469,7 @@ fn https_url(issue: &str) -> Option<&str> {
 }
 
 fn filed_notification(
-    filed: Result<String, String>, url: &str, (context, fallback): (&ReportContext, &Report),
+    filed: Result<String, String>, url: &str, (context, handoff): (&ReportContext, &Handoff),
     cx: &mut App,
 ) -> Notification {
     let lookup = context.lookup;
@@ -423,11 +477,11 @@ fn filed_notification(
     match filed {
         Ok(issue) => {
             let mut key = keys::FILED;
-            if !fallback.screenshots.is_empty() {
+            if !handoff.screenshots.is_empty() {
                 if let Some(page) = https_url(&issue) {
                     cx.open_url(page);
                 }
-                key = if reveal_all(context, fallback, false) {
+                key = if reveal_all(context, &handoff.files(false)) {
                     keys::FILED_SCREENSHOTS
                 } else {
                     keys::FILED_SCREENSHOTS_BY_HAND
@@ -439,7 +493,7 @@ fn filed_notification(
         Err(reason) if context.config.features.browser_fallback => {
             cx.open_url(url);
             let mut message = fill(&text(lookup, keys::FALLBACK), &[("reason", &reason)]);
-            if !reveal_all(context, fallback, true) {
+            if !reveal_all(context, &handoff.files(true)) {
                 message = format!("{message} {}", text(lookup, keys::BROWSER_FILES_BY_HAND));
             }
             Notification::warning(message).title(title)
