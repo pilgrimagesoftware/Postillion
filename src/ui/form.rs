@@ -287,21 +287,15 @@ impl Form {
         });
         window.refresh();
         let home = home_dir();
-        let read = cx.background_spawn(async move {
-            sources
-                .iter()
-                .map(|source| {
-                    (
-                        logs::read(source, home.as_deref()),
-                        source.copy_name.clone(),
-                    )
-                })
-                .collect::<Vec<_>>()
-        });
+        let names: Vec<String> = sources
+            .iter()
+            .map(|source| source.copy_name.clone())
+            .collect();
+        let read = cx.background_spawn(async move { logs::read_all(&sources, home.as_deref()) });
         let form = self.clone();
         let handle = window.window_handle();
         cx.spawn(async move |cx| {
-            let attachments = read.await;
+            let attachments = read.await.into_iter().zip(names).collect();
             let _ = handle.update(cx, |_, window, cx| {
                 form.deliver(draft, attachments, window, cx)
             });
