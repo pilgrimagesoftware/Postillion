@@ -24,6 +24,7 @@ let context = ReportContext {
     label: Some("bug".into()),
     kinds: vec![], // or Kind values, below
     gh_path: || login_shell_path().to_string(),
+    reveal: None, // or Some(show_in_file_manager) for screenshots
     lookup: None, // or Some(app_text) to localize; see below
 };
 cx.defer(move |cx| ui::open(cx, context, None));
@@ -31,6 +32,8 @@ cx.defer(move |cx| ui::open(cx, context, None));
 ```
 
 Kinds: put two or more `postillion::ui::Kind` values in `ReportContext::kinds` (for example a bug and a feature request) and the dialog shows a chooser. Each kind carries its own name, GitHub `label` (falling back to `ReportContext::label`) and field placeholders. Switching kind keeps what was typed.
+
+Screenshots: GitHub has no upload API, so the dialog lets the reporter pick up to 5 images (png, jpg, jpeg, gif), the body names them by file name only, and after filing the dialog opens the issue's page and calls `ReportContext::reveal` on each file so it is one drag away. Without a `reveal`, the toast tells the reporter to attach them by hand. Files are never read. Headless callers set `Report::screenshots` and `Report::lookup`.
 
 Text: every string in the dialog is looked up through `ReportContext::lookup`, a `fn(&str) -> Option<String>` called with one of the keys below. Return `None` for the English default. `{issue}` and `{reason}` are filled in by Postillion. Renaming a key is a breaking change. The diagnostics use the app's own labels: the dialog shows each as `label value` (a space) and the issue body writes `**label:** value`, so neither separator is localizable.
 
@@ -51,6 +54,13 @@ Text: every string in the dialog is looked up through `ReportContext::lookup`, a
 | `report_issue.filed`                 | Filed {issue}                                                | `{issue}`    |
 | `report_issue.filed_title`           | Issue reported                                               |              |
 | `report_issue.fallback`              | The GitHub CLI couldn't file it ({reason}), so it opened in your browser instead. | `{reason}` |
+| `report_issue.screenshots.heading`   | Screenshots                                                  |              |
+| `report_issue.screenshots.body_note` | The reporter is adding these screenshots to the issue:       |              |
+| `report_issue.screenshots.add`       | Add screenshots…                                             |              |
+| `report_issue.screenshots.remove`    | Remove                                                       |              |
+| `report_issue.screenshots.skipped`   | {count} file(s) skipped: not an image, or too many.          | `{count}`    |
+| `report_issue.filed_screenshots`     | Filed {issue}. Drag your screenshots from the file manager onto the issue page. | `{issue}` |
+| `report_issue.filed_screenshots_by_hand` | Filed {issue}. Attach your screenshots to it on the issue page. | `{issue}` |
 | `report_issue.failed`                | The GitHub CLI couldn't file it ({reason}).                  | `{reason}`   |
 
 Headless submission, without the dialog:
@@ -72,6 +82,7 @@ let outcome = submit(&config, &report, &runner, open_url, home_dir.as_deref());
 | `diagnostics`      | on      | Diagnostics left out of the body and dialog |
 | `logs`             | on      | Attached logs dropped (the dialog attaches none) |
 | `browser_fallback` | on      | Returns `Unavailable` instead of opening the browser |
+| `screenshots`      | on      | The dialog offers no screenshot picker and the report names none |
 
 ## License
 

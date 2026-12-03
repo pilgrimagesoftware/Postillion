@@ -46,6 +46,22 @@ pub mod keys {
     /// The warning toast's body when `gh` failed and the browser opened
     /// instead. `{reason}` is why `gh` failed.
     pub const FALLBACK: &str = "report_issue.fallback";
+    /// The body's heading above the screenshots a report names.
+    pub const SCREENSHOTS_HEADING: &str = "report_issue.screenshots.heading";
+    /// The body's line saying the reporter adds the screenshots by hand.
+    pub const SCREENSHOTS_BODY_NOTE: &str = "report_issue.screenshots.body_note";
+    /// The button that opens the file picker for screenshots.
+    pub const SCREENSHOTS_ADD: &str = "report_issue.screenshots.add";
+    /// The button that takes a chosen screenshot off the list.
+    pub const SCREENSHOTS_REMOVE: &str = "report_issue.screenshots.remove";
+    /// The note under the list when files were left out. `{count}` is how
+    /// many: not an image, or past the cap.
+    pub const SCREENSHOTS_SKIPPED: &str = "report_issue.screenshots.skipped";
+    /// The success toast's body when the report names screenshots and the app
+    /// shows them in the file manager. `{issue}` is the new issue's URL.
+    pub const FILED_SCREENSHOTS: &str = "report_issue.filed_screenshots";
+    /// As [`FILED_SCREENSHOTS`], for an app that cannot show files.
+    pub const FILED_SCREENSHOTS_BY_HAND: &str = "report_issue.filed_screenshots_by_hand";
     /// The error toast's body when `gh` failed and there is no browser
     /// fallback. `{reason}` is why `gh` failed.
     pub const FAILED: &str = "report_issue.failed";
@@ -73,6 +89,17 @@ fn default(key: &str) -> &str {
         keys::FILED_TITLE => "Issue reported",
         keys::FALLBACK => {
             "The GitHub CLI couldn't file it ({reason}), so it opened in your browser instead."
+        }
+        keys::SCREENSHOTS_HEADING => "Screenshots",
+        keys::SCREENSHOTS_BODY_NOTE => "The reporter is adding these screenshots to the issue:",
+        keys::SCREENSHOTS_ADD => "Add screenshots\u{2026}",
+        keys::SCREENSHOTS_REMOVE => "Remove",
+        keys::SCREENSHOTS_SKIPPED => "{count} file(s) skipped: not an image, or too many.",
+        keys::FILED_SCREENSHOTS => {
+            "Filed {issue}. Drag your screenshots from the file manager onto the issue page."
+        }
+        keys::FILED_SCREENSHOTS_BY_HAND => {
+            "Filed {issue}. Attach your screenshots to it on the issue page."
         }
         keys::FAILED => "The GitHub CLI couldn't file it ({reason}).",
         other => other,

@@ -1,5 +1,7 @@
 //! What an app hands the Report Issue dialog.
 
+use std::path::Path;
+
 use super::kind::{Kind, label_for};
 use super::text::Lookup;
 use crate::report::{Config, Report};
@@ -25,6 +27,10 @@ pub struct ReportContext {
     /// The app's text for each key in [`keys`](super::keys); `None` keeps the
     /// English defaults.
     pub lookup: Option<Lookup>,
+    /// Shows a file in the platform's file manager, returning whether it
+    /// could. `None` when the app has no way to; screenshots are then named
+    /// in the issue and the reporter attaches them by hand.
+    pub reveal: Option<fn(&Path) -> bool>,
 }
 
 /// The diagnostics as the markdown appended to an issue body.
@@ -54,6 +60,8 @@ impl ReportContext {
             label: label_for(&self.kinds, index, self.label.as_deref()),
             diagnostics: diagnostics_markdown(&self.diagnostics),
             attachments: Vec::new(),
+            screenshots: Vec::new(),
+            lookup: self.lookup,
         }
     }
 }
@@ -72,6 +80,7 @@ mod tests {
             kinds,
             gh_path: String::new,
             lookup: None,
+            reveal: None,
         }
     }
 

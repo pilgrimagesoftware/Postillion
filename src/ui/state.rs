@@ -1,6 +1,8 @@
 //! The dialog's state beside its fields: how Report will file, and whether a
 //! report is on its way through `gh`.
 
+use std::path::PathBuf;
+
 /// How Report files the issue.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Route {
@@ -21,6 +23,10 @@ pub struct ReportState {
     pub sending: bool,
     /// Index into the context's kinds.
     pub kind: usize,
+    /// The screenshots chosen, in the order picked.
+    pub screenshots: Vec<PathBuf>,
+    /// How many files the last pick left out.
+    pub skipped: usize,
 }
 
 /// Report is available only once both fields carry more than whitespace.
