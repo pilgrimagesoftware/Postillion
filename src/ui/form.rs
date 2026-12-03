@@ -3,10 +3,11 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, WindowExt as _};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Selectable as _, WindowExt as _};
 use gpui_kit::*;
 
 use super::context::{ReportContext, diagnostics_markdown};
+use super::kind::label_for;
 use super::state::{ReportState, Route, fields_filled};
 use super::text::{fill, keys, text};
 use crate::body::{compose_url, issue_body};
@@ -25,7 +26,7 @@ impl Form {
     pub fn render(self, cx: &App) -> AnyElement {
         let theme = cx.theme().clone();
         let state = self.state.read(cx);
-        let (route, sending) = (state.route, state.sending);
+        let (route, sending, kind) = (state.route, state.sending, state.kind);
         let enabled = !sending
             && route != Route::Unavailable
             && fields_filled(
@@ -45,10 +46,11 @@ impl Form {
             Route::Browser => text(lookup, keys::ROUTE_BROWSER),
             Route::Unavailable => text(lookup, keys::ROUTE_UNAVAILABLE),
         };
-        let mut column = div()
-            .flex()
-            .flex_col()
-            .gap_2()
+        let mut column = div().flex().flex_col().gap_2();
+        if self.context.kinds.len() > 1 {
+            column = column.child(self.kind_chooser(kind));
+        }
+        let mut column = column
             .child(label(keys::SUBJECT_LABEL))
             .child(Input::new(&self.subject).w_full())
             .child(label(keys::DESCRIPTION_LABEL))
@@ -66,6 +68,40 @@ impl Form {
             )
             .child(self.buttons(enabled, sending))
             .into_any_element()
+    }
+
+    /// One button per kind, the chosen one highlighted. Choosing swaps the
+    /// fields' hints; what was typed stays.
+    fn kind_chooser(&self, chosen: usize) -> impl IntoElement {
+        let buttons = self.context.kinds.iter().enumerate().map(|(index, kind)| {
+            let form = self.clone();
+            Button::new(("report-issue-kind", index))
+                .label(kind.name.clone())
+                .selected(index == chosen)
+                .on_click(move |_, window, cx| form.choose_kind(index, window, cx))
+        });
+        div().flex().gap_2().children(buttons)
+    }
+
+    fn choose_kind(&self, index: usize, window: &mut Window, cx: &mut App) {
+        let lookup = self.context.lookup;
+        let kind = self.context.kinds.get(index).cloned().unwrap_or_default();
+        let subject = kind
+            .subject_placeholder
+            .unwrap_or_else(|| text(lookup, keys::SUBJECT_PLACEHOLDER));
+        let description = kind
+            .description_placeholder
+            .unwrap_or_else(|| text(lookup, keys::DESCRIPTION_PLACEHOLDER));
+        self.subject
+            .update(cx, |input, cx| input.set_placeholder(subject, window, cx));
+        self.description.update(cx, |input, cx| {
+            input.set_placeholder(description, window, cx)
+        });
+        self.state.update(cx, |state, cx| {
+            state.kind = index;
+            cx.notify();
+        });
+        window.refresh();
     }
 
     fn diagnostics_box(&self, cx: &App) -> impl IntoElement {
@@ -126,7 +162,8 @@ impl Form {
         if !fields_filled(&subject, &description) || self.state.read(cx).sending {
             return;
         }
-        let report = self.prepared_report(subject, description);
+        let kind = self.state.read(cx).kind;
+        let report = self.prepared_report(subject, description, kind);
         let url = compose_url(&self.context.config.repo, &report);
         match route {
             Route::Unavailable => {}
@@ -140,11 +177,11 @@ impl Form {
 
     /// The fields and diagnostics as a report, scrubbed and filtered by the
     /// app's features, so nothing reaches GitHub unscrubbed.
-    fn prepared_report(&self, subject: String, description: String) -> Report {
+    fn prepared_report(&self, subject: String, description: String, kind: usize) -> Report {
         Report {
             title: subject,
             description,
-            label: self.context.label.clone(),
+            label: label_for(&self.context.kinds, kind, self.context.label.as_deref()),
             diagnostics: diagnostics_markdown(&self.context.diagnostics),
             attachments: Vec::new(),
         }

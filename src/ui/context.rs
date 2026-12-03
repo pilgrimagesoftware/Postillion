@@ -1,5 +1,6 @@
 //! What an app hands the Report Issue dialog.
 
+use super::kind::Kind;
 use super::text::Lookup;
 use crate::report::Config;
 
@@ -16,7 +17,10 @@ pub struct Diagnostic {
 pub struct ReportContext {
     pub config: Config,
     pub diagnostics: Vec<Diagnostic>,
+    /// The label every report files under, unless its kind has its own.
     pub label: Option<String>,
+    /// The kinds of issue to offer. Fewer than two shows no chooser.
+    pub kinds: Vec<Kind>,
     pub gh_path: fn() -> String,
     /// The app's text for each key in [`keys`](super::keys); `None` keeps the
     /// English defaults.

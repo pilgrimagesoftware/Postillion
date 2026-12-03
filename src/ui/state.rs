@@ -19,6 +19,8 @@ pub enum Route {
 pub struct ReportState {
     pub route: Route,
     pub sending: bool,
+    /// Index into the context's kinds.
+    pub kind: usize,
 }
 
 /// Report is available only once both fields carry more than whitespace.
