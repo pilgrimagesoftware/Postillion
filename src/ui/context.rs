@@ -39,11 +39,10 @@ impl ReportContext {
     /// The hints for report kind `index`; the defaults when the context has
     /// no such kind.
     pub fn placeholders(&self, index: usize) -> (String, String) {
-        self.kinds
-            .get(index)
-            .cloned()
-            .unwrap_or_default()
-            .placeholders(self.lookup)
+        match self.kinds.get(index) {
+            Some(kind) => kind.placeholders(self.lookup),
+            None => Kind::default().placeholders(self.lookup),
+        }
     }
 
     /// The report the dialog files for `subject` and `description` of kind
