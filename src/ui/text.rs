@@ -72,6 +72,9 @@ pub mod keys {
     /// The note when the app cannot show the screenshots or log copies and the issue is
     /// being composed in the browser.
     pub const BROWSER_FILES_BY_HAND: &str = "report_issue.browser_files_by_hand";
+    /// The note appended where a description or diagnostics block was cut
+    /// because the issue body or the compose URL would be too long.
+    pub const TRUNCATED: &str = "report_issue.truncated";
     /// The error toast's body when `gh` failed and there is no browser
     /// fallback. `{reason}` is why `gh` failed.
     pub const FAILED: &str = "report_issue.failed";
@@ -117,6 +120,7 @@ fn default(key: &str) -> &str {
         keys::BROWSER_FILES_BY_HAND => {
             "Attach your screenshots and logs to the issue in your browser."
         }
+        keys::TRUNCATED => "[Truncated: too long for an issue.]",
         keys::FAILED => "The GitHub CLI couldn't file it ({reason}).",
         other => other,
     }
@@ -225,6 +229,7 @@ mod tests {
             keys::DESCRIPTION_LABEL,
             keys::DESCRIPTION_PLACEHOLDER,
             keys::BROWSER_FILES_BY_HAND,
+            keys::TRUNCATED,
             keys::SCREENSHOTS_HEADING,
             keys::SCREENSHOTS_BODY_NOTE,
             keys::SCREENSHOTS_ADD,
