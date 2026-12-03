@@ -4,6 +4,7 @@ use std::path::Path;
 
 use super::kind::{Kind, label_for};
 use super::text::Lookup;
+use crate::logs::LogSource;
 use crate::report::{Config, Report};
 
 /// One diagnostics line, such as the app's version or platform.
@@ -23,6 +24,8 @@ pub struct ReportContext {
     pub label: Option<String>,
     /// The kinds of issue to offer. Fewer than two shows no chooser.
     pub kinds: Vec<Kind>,
+    /// The logs the reporter may attach. Empty shows no log chooser.
+    pub logs: Vec<LogSource>,
     pub gh_path: fn() -> String,
     /// The app's text for each key in [`keys`](super::keys); `None` keeps the
     /// English defaults.
@@ -49,6 +52,13 @@ impl ReportContext {
             Some(kind) => kind.placeholders(self.lookup),
             None => Kind::default().placeholders(self.lookup),
         }
+    }
+
+    /// Whether report kind `index` offers the log chooser.
+    pub fn offers_logs(&self, index: usize) -> bool {
+        self.config.features.logs
+            && !self.logs.is_empty()
+            && !self.kinds.get(index).is_some_and(|kind| kind.no_logs)
     }
 
     /// The report the dialog files for `subject` and `description` of kind
@@ -78,6 +88,7 @@ mod tests {
             diagnostics: vec![],
             label: label.map(str::to_string),
             kinds,
+            logs: vec![],
             gh_path: String::new,
             lookup: None,
             reveal: None,
@@ -101,6 +112,21 @@ mod tests {
         let report = context.report("t".into(), "d".into(), 1);
         assert_eq!(report.label.as_deref(), Some("enhancement"));
         assert!(compose_url("o/r", &report).ends_with("&labels=enhancement"));
+    }
+
+    #[test]
+    fn logs_are_offered_unless_the_kind_hides_them_or_there_are_none() {
+        let mut kinds = kinds();
+        kinds[1].no_logs = true;
+        let mut context = context(kinds, None);
+        assert!(!context.offers_logs(0));
+        context.logs = vec![LogSource {
+            name: "App".into(),
+            copy_name: "app.log".into(),
+            path: None,
+        }];
+        assert!(context.offers_logs(0));
+        assert!(!context.offers_logs(1));
     }
 
     #[test]

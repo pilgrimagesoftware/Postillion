@@ -15,6 +15,9 @@ pub struct Kind {
     pub subject_placeholder: Option<String>,
     /// The description field's hint. `None` keeps the default.
     pub description_placeholder: Option<String>,
+    /// Whether this kind hides the log chooser: a feature request has
+    /// nothing for a log to explain. Diagnostics still go with it.
+    pub no_logs: bool,
 }
 
 impl Kind {

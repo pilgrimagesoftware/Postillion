@@ -6,11 +6,15 @@ use crate::screenshots;
 use crate::scrub::scrub;
 use crate::ui::Lookup;
 
-/// A log file the user chose to attach, already read.
+/// A log the reporter chose to attach, already read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Attachment {
     pub name: String,
-    pub text: String,
+    /// The log's tail, or `None` when it could not be read: it may simply not
+    /// have been written yet, and the report says so.
+    pub text: Option<String>,
+    /// Where the log (or, for the browser fallback, its scrubbed copy) lives.
+    pub path: Option<PathBuf>,
 }
 
 /// The features an app turns on. Every one is on by default and opt-out.
@@ -99,8 +103,12 @@ impl Report {
             self.attachments
                 .iter()
                 .map(|attachment| Attachment {
+                    text: attachment.text.as_deref().map(|text| scrub(text, home)),
+                    path: attachment
+                        .path
+                        .as_ref()
+                        .map(|path| PathBuf::from(scrub(&path.to_string_lossy(), home))),
                     name: attachment.name.clone(),
-                    text: scrub(&attachment.text, home),
                 })
                 .collect()
         } else {
