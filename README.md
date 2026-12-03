@@ -32,7 +32,26 @@ cx.defer(move |cx| ui::open(cx, context, None));
 
 Kinds: put two or more `postillion::ui::Kind` values in `ReportContext::kinds` (for example a bug and a feature request) and the dialog shows a chooser. Each kind carries its own name, GitHub `label` (falling back to `ReportContext::label`) and field placeholders. Switching kind keeps what was typed.
 
-Text: every string in the dialog is looked up through `ReportContext::lookup`, a `fn(&str) -> Option<String>` called with a key from `postillion::ui::keys` (`report_issue.title`, `report_issue.route.gh`, ...). Return `None` for English. `{issue}` and `{reason}` markers in the filed and failure messages are filled in by Postillion.
+Text: every string in the dialog is looked up through `ReportContext::lookup`, a `fn(&str) -> Option<String>` called with one of the keys below. Return `None` for the English default. `{issue}` and `{reason}` are filled in by Postillion. Renaming a key is a breaking change. The diagnostics use the app's own labels: the dialog shows each as `label value` (a space) and the issue body writes `**label:** value`, so neither separator is localizable.
+
+| Key                                  | English default                                              | Placeholders |
+|--------------------------------------|--------------------------------------------------------------|--------------|
+| `report_issue.title`                 | Report Issue                                                 |              |
+| `report_issue.subject_label`         | Subject                                                      |              |
+| `report_issue.subject_placeholder`   | Subject                                                      |              |
+| `report_issue.description_label`     | Description                                                  |              |
+| `report_issue.description_placeholder` | Steps to reproduce, and what you expected instead.         |              |
+| `report_issue.cancel`                | Cancel                                                       |              |
+| `report_issue.report`                | Report                                                       |              |
+| `report_issue.reporting`             | Reporting…                                                  |              |
+| `report_issue.route.checking`        | Checking for the GitHub CLI…                                |              |
+| `report_issue.route.gh`              | Report files the issue with the GitHub CLI (gh).             |              |
+| `report_issue.route.browser`         | Report opens a prefilled issue in your browser.              |              |
+| `report_issue.route.unavailable`     | Report needs the GitHub CLI (gh), which is missing or signed out. |         |
+| `report_issue.filed`                 | Filed {issue}                                                | `{issue}`    |
+| `report_issue.filed_title`           | Issue reported                                               |              |
+| `report_issue.fallback`              | The GitHub CLI couldn't file it ({reason}), so it opened in your browser instead. | `{reason}` |
+| `report_issue.failed`                | The GitHub CLI couldn't file it ({reason}).                  | `{reason}`   |
 
 Headless submission, without the dialog:
 
