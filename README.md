@@ -61,6 +61,7 @@ Text: every string in the dialog is looked up through `ReportContext::lookup`, a
 | `report_issue.screenshots.skipped`   | {count} file(s) skipped: not an image, or too many.          | `{count}`    |
 | `report_issue.filed_screenshots`     | Filed {issue}. Drag your screenshots from the file manager onto the issue page. | `{issue}` |
 | `report_issue.filed_screenshots_by_hand` | Filed {issue}. Attach your screenshots to it on the issue page. | `{issue}` |
+| `report_issue.browser_screenshots_by_hand` | Attach your screenshots to the issue in your browser.   |              |
 | `report_issue.failed`                | The GitHub CLI couldn't file it ({reason}).                  | `{reason}`   |
 
 Headless submission, without the dialog:
