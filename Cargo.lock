@@ -5180,6 +5180,7 @@ dependencies = [
  "gpui-kit",
  "percent-encoding",
  "regex",
+ "tempfile",
 ]
 
 [[package]]
