@@ -43,6 +43,7 @@ fn report() -> Report {
             name: "app.log".to_string(),
             text: "token=supersecretvalue".to_string(),
         }],
+        ..Report::default()
     }
 }
 
@@ -175,4 +176,38 @@ fn browser_url_carries_title_and_label() {
         "https://github.com/pilgrimagesoftware/Fernrohr-App/issues/new?title=Crash%20on%20start"
     ));
     assert!(url.ends_with("&labels=bug"));
+}
+
+#[test]
+fn screenshots_are_named_in_the_body_without_their_directory() {
+    let forge = FakeForge::new(true, Ok("https://github.com/o/r/issues/1".to_string()));
+    let report = Report {
+        screenshots: vec!["/Users/ann/Desktop/shot.png".into()],
+        ..report()
+    };
+    submit(
+        &config(Features::default()),
+        &report,
+        &forge,
+        |_| false,
+        None,
+    );
+    let body = forge.filed.borrow()[0].1.clone();
+    assert!(body.contains("- `shot.png`"));
+    assert!(!body.contains("/Users/ann"));
+}
+
+#[test]
+fn screenshots_feature_off_drops_them() {
+    let forge = FakeForge::new(true, Ok("https://github.com/o/r/issues/1".to_string()));
+    let report = Report {
+        screenshots: vec!["/a/shot.png".into()],
+        ..report()
+    };
+    let features = Features {
+        screenshots: false,
+        ..Features::default()
+    };
+    submit(&config(features), &report, &forge, |_| false, None);
+    assert!(!forge.filed.borrow()[0].1.contains("shot.png"));
 }

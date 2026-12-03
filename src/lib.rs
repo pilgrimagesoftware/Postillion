@@ -5,6 +5,7 @@
 pub mod body;
 pub mod forge;
 pub mod report;
+pub mod screenshots;
 pub mod scrub;
 pub mod submit;
 pub mod ui;

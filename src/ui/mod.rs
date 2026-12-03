@@ -13,4 +13,4 @@ pub use context::{Diagnostic, ReportContext, diagnostics_markdown};
 pub use dialog::open;
 pub use kind::Kind;
 pub use prefill::Prefill;
-pub use text::{Lookup, keys};
+pub use text::{Lookup, keys, text};

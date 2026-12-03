@@ -1,5 +1,7 @@
 //! The dialog's fields, diagnostics and buttons, and the Report action.
 
+use std::path::PathBuf;
+
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
 use gpui_kit::component::notification::Notification;
@@ -12,6 +14,7 @@ use super::text::{fill, keys, text};
 use crate::body::{compose_url, issue_body};
 use crate::forge::{ForgeRunner, GhRunner};
 use crate::report::Report;
+use crate::screenshots;
 
 #[derive(Clone)]
 pub struct Form {
@@ -54,6 +57,9 @@ impl Form {
             .child(Input::new(&self.subject).w_full())
             .child(label(keys::DESCRIPTION_LABEL))
             .child(Textarea::new(&self.description).w_full().h(px(120.)));
+        if self.context.config.features.screenshots {
+            column = column.child(self.screenshots_box(cx));
+        }
         if self.context.config.features.diagnostics {
             column = column.child(self.diagnostics_box(cx));
         }
@@ -94,6 +100,82 @@ impl Form {
             cx.notify();
         });
         window.refresh();
+    }
+
+    /// The chosen screenshots with a remove button each, the add button, and
+    /// a note when the last pick left files out.
+    fn screenshots_box(&self, cx: &App) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let lookup = self.context.lookup;
+        let state = self.state.read(cx);
+        let rows = state.screenshots.iter().enumerate().map(|(index, path)| {
+            let form = self.clone();
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(div().text_xs().child(screenshots::file_name(path)))
+                .child(
+                    Button::new(("report-issue-screenshot-remove", index))
+                        .label(text(lookup, keys::SCREENSHOTS_REMOVE))
+                        .ghost()
+                        .on_click(move |_, window, cx| form.remove_screenshot(index, window, cx)),
+                )
+        });
+        let mut column = div().flex().flex_col().gap_1().children(rows);
+        if state.skipped > 0 {
+            let note = fill(
+                &text(lookup, keys::SCREENSHOTS_SKIPPED),
+                &[("count", &state.skipped.to_string())],
+            );
+            column = column.child(
+                div()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(note),
+            );
+        }
+        let form = self.clone();
+        column.child(
+            Button::new("report-issue-screenshots-add")
+                .label(text(lookup, keys::SCREENSHOTS_ADD))
+                .on_click(move |_, window, cx| form.choose_screenshots(window, cx)),
+        )
+    }
+
+    fn remove_screenshot(&self, index: usize, window: &mut Window, cx: &mut App) {
+        self.state.update(cx, |state, cx| {
+            if index < state.screenshots.len() {
+                state.screenshots.remove(index);
+            }
+            state.skipped = 0;
+            cx.notify();
+        });
+        window.refresh();
+    }
+
+    /// Opens the platform's file picker and adds the images chosen.
+    fn choose_screenshots(&self, window: &mut Window, cx: &mut App) {
+        let prompt = text(self.context.lookup, keys::SCREENSHOTS_ADD);
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some(prompt.into()),
+        });
+        let state = self.state.clone();
+        let handle = window.window_handle();
+        cx.spawn(async move |cx| {
+            let Ok(Ok(Some(picked))) = picked.await else {
+                return;
+            };
+            state.update(cx, |state, cx| {
+                state.skipped = screenshots::add(&mut state.screenshots, picked);
+                cx.notify();
+            });
+            let _ = handle.update(cx, |_, window, _| window.refresh());
+        })
+        .detach();
     }
 
     fn diagnostics_box(&self, cx: &App) -> impl IntoElement {
@@ -155,13 +237,15 @@ impl Form {
             return;
         }
         let kind = self.state.read(cx).kind;
-        let report = self.prepared_report(subject, description, kind);
+        let screenshots = self.state.read(cx).screenshots.clone();
+        let report = self.prepared_report(subject, description, kind, screenshots);
         let url = compose_url(&self.context.config.repo, &report);
         match route {
             Route::Unavailable => {}
             Route::Gh => self.file_with_gh(&report, &url, window, cx),
             Route::Checking | Route::Browser => {
                 cx.open_url(&url);
+                reveal_all(&self.context, &report.screenshots);
                 window.close_dialog(cx);
             }
         }
@@ -169,10 +253,12 @@ impl Form {
 
     /// The fields and diagnostics as a report, scrubbed and filtered by the
     /// app's features, so nothing reaches GitHub unscrubbed.
-    fn prepared_report(&self, subject: String, description: String, kind: usize) -> Report {
-        self.context
-            .report(subject, description, kind)
-            .prepared(&self.context.config.features, home_dir().as_deref())
+    fn prepared_report(
+        &self, subject: String, description: String, kind: usize, screenshots: Vec<PathBuf>,
+    ) -> Report {
+        let mut report = self.context.report(subject, description, kind);
+        report.screenshots = screenshots;
+        report.prepared(&self.context.config.features, home_dir().as_deref())
     }
 
     fn file_with_gh(&self, report: &Report, url: &str, window: &mut Window, cx: &mut App) {
@@ -192,11 +278,12 @@ impl Form {
         let handle = window.window_handle();
         let url = url.to_string();
         let context = self.context.clone();
+        let screenshots = report.screenshots.clone();
         cx.spawn(async move |cx| {
             let filed = filed.await;
             let _ = handle.update(cx, |_, window, cx| {
                 window.close_dialog(cx);
-                let notification = filed_notification(filed, &url, &context, cx);
+                let notification = filed_notification(filed, &url, (&context, &screenshots), cx);
                 window.push_notification(notification, cx);
             });
         })
@@ -207,16 +294,38 @@ impl Form {
 /// The dialog's line saying how Report will file, for tests and accessibility.
 const ROUTE_LINE: &str = "report-issue-route";
 
+/// Shows each screenshot in the file manager, when the app can.
+fn reveal_all(context: &ReportContext, screenshots: &[PathBuf]) {
+    if let Some(reveal) = context.reveal {
+        for path in screenshots {
+            reveal(path);
+        }
+    }
+}
+
 fn filed_notification(
-    filed: Result<String, String>, url: &str, context: &ReportContext, cx: &mut App,
+    filed: Result<String, String>, url: &str, (context, screenshots): (&ReportContext, &[PathBuf]),
+    cx: &mut App,
 ) -> Notification {
     let lookup = context.lookup;
     let title = text(lookup, keys::TITLE);
     match filed {
-        Ok(issue) => Notification::success(fill(&text(lookup, keys::FILED), &[("issue", &issue)]))
-            .title(text(lookup, keys::FILED_TITLE)),
+        Ok(issue) => {
+            let key = match (screenshots.is_empty(), context.reveal) {
+                (true, _) => keys::FILED,
+                (false, Some(_)) => keys::FILED_SCREENSHOTS,
+                (false, None) => keys::FILED_SCREENSHOTS_BY_HAND,
+            };
+            if !screenshots.is_empty() {
+                cx.open_url(&issue);
+                reveal_all(context, screenshots);
+            }
+            Notification::success(fill(&text(lookup, key), &[("issue", &issue)]))
+                .title(text(lookup, keys::FILED_TITLE))
+        }
         Err(reason) if context.config.features.browser_fallback => {
             cx.open_url(url);
+            reveal_all(context, screenshots);
             Notification::warning(fill(&text(lookup, keys::FALLBACK), &[("reason", &reason)]))
                 .title(title)
         }
