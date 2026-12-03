@@ -1,8 +1,9 @@
 //! The dialog's fields, diagnostics and buttons, and the Report action.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Selectable as _, WindowExt as _};
@@ -13,7 +14,8 @@ use super::state::{ReportState, Route, fields_filled};
 use super::text::{fill, keys, text};
 use crate::body::{compose_url, issue_body};
 use crate::forge::{ForgeRunner, GhRunner};
-use crate::report::Report;
+use crate::logs::{self, LogSource};
+use crate::report::{Attachment, Report};
 use crate::screenshots;
 
 #[derive(Clone)]
@@ -57,6 +59,9 @@ impl Form {
             .child(Input::new(&self.subject).w_full())
             .child(label(keys::DESCRIPTION_LABEL))
             .child(Textarea::new(&self.description).w_full().h(px(120.)));
+        if self.context.offers_logs(kind) {
+            column = column.child(self.logs_box(cx));
+        }
         if self.context.config.features.screenshots {
             column = column.child(self.screenshots_box(cx));
         }
@@ -100,6 +105,29 @@ impl Form {
             cx.notify();
         });
         window.refresh();
+    }
+
+    /// One checkbox per log; none are checked until the reporter chooses.
+    fn logs_box(&self, cx: &App) -> impl IntoElement {
+        let attached = self.state.read(cx).attached.clone();
+        let boxes = self.context.logs.iter().enumerate().map(|(index, log)| {
+            let state = self.state.clone();
+            Checkbox::new(("report-issue-log", index))
+                .label(log.name.clone())
+                .checked(attached.contains(&index))
+                .on_click(move |checked, window, cx| {
+                    state.update(cx, |state, cx| {
+                        state.attached.retain(|&chosen| chosen != index);
+                        if *checked {
+                            state.attached.push(index);
+                            state.attached.sort_unstable();
+                        }
+                        cx.notify();
+                    });
+                    window.refresh();
+                })
+        });
+        div().flex().flex_col().gap_1().children(boxes)
     }
 
     /// The chosen screenshots with a remove button each, the add button, and
@@ -232,22 +260,80 @@ impl Form {
     fn report(&self, window: &mut Window, cx: &mut App) {
         let subject = self.subject.read(cx).value().to_string();
         let description = self.description.read(cx).value().to_string();
-        let route = self.state.read(cx).route;
-        if !fields_filled(&subject, &description) || self.state.read(cx).sending {
+        let state = self.state.read(cx);
+        let route = state.route;
+        if !fields_filled(&subject, &description) || state.sending || route == Route::Unavailable {
             return;
         }
-        let kind = self.state.read(cx).kind;
-        let screenshots = self.state.read(cx).screenshots.clone();
-        let report = self.prepared_report(subject, description, kind, screenshots);
-        let url = compose_url(&self.context.config.repo, &report);
+        let kind = state.kind;
+        let draft = Draft {
+            subject,
+            description,
+            kind,
+            screenshots: state.screenshots.clone(),
+        };
+        let sources: Vec<LogSource> = if self.context.offers_logs(kind) {
+            let attached = state.attached.clone();
+            attached
+                .into_iter()
+                .filter_map(|index| self.context.logs.get(index).cloned())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        self.state.update(cx, |state, cx| {
+            state.sending = true;
+            cx.notify();
+        });
+        window.refresh();
+        let home = home_dir();
+        let read = cx.background_spawn(async move {
+            sources
+                .iter()
+                .map(|source| {
+                    (
+                        logs::read(source, home.as_deref()),
+                        source.copy_name.clone(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        });
+        let form = self.clone();
+        let handle = window.window_handle();
+        cx.spawn(async move |cx| {
+            let attachments = read.await;
+            let _ = handle.update(cx, |_, window, cx| {
+                form.deliver(draft, attachments, window, cx)
+            });
+        })
+        .detach();
+    }
+
+    /// Files through `gh` when it is ready, otherwise opens the browser. The
+    /// compose page always names scrubbed copies of the logs, never the logs
+    /// themselves, so a `gh` failure that falls back to it publishes nothing
+    /// unscrubbed.
+    fn deliver(
+        &self, draft: Draft, logs: Vec<(Attachment, String)>, window: &mut Window, cx: &mut App,
+    ) {
+        let route = self.state.read(cx).route;
+        let (attachments, names): (Vec<_>, Vec<_>) = logs.into_iter().unzip();
+        let copies = if attachments.is_empty() {
+            Vec::new()
+        } else {
+            logs::write_copies(&attachments, &names, &logs::copies_root())
+        };
+        let report = self.prepared_report(&draft, attachments);
+        let browser_report = self.prepared_report(&draft, copies);
+        let url = compose_url(&self.context.config.repo, &browser_report);
         match route {
             Route::Unavailable => {}
-            Route::Gh => self.file_with_gh(&report, &url, window, cx),
+            Route::Gh => self.file_with_gh(&report, (&url, &browser_report), window, cx),
             Route::Checking | Route::Browser => {
                 cx.open_url(&url);
-                let shown = reveal_all(&self.context, &report.screenshots);
+                let shown = reveal_all(&self.context, &browser_report, true);
                 window.close_dialog(cx);
-                if !report.screenshots.is_empty() && !shown {
+                if !shown {
                     let note = text(self.context.lookup, keys::BROWSER_SCREENSHOTS_BY_HAND);
                     let title = text(self.context.lookup, keys::TITLE);
                     window.push_notification(Notification::info(note).title(title), cx);
@@ -256,22 +342,20 @@ impl Form {
         }
     }
 
-    /// The fields and diagnostics as a report, scrubbed and filtered by the
-    /// app's features, so nothing reaches GitHub unscrubbed.
-    fn prepared_report(
-        &self, subject: String, description: String, kind: usize, screenshots: Vec<PathBuf>,
-    ) -> Report {
-        let mut report = self.context.report(subject, description, kind);
-        report.screenshots = screenshots;
+    /// The draft as a report, scrubbed and filtered by the app's features, so
+    /// nothing reaches GitHub unscrubbed.
+    fn prepared_report(&self, draft: &Draft, attachments: Vec<Attachment>) -> Report {
+        let mut report =
+            self.context
+                .report(draft.subject.clone(), draft.description.clone(), draft.kind);
+        report.screenshots = draft.screenshots.clone();
+        report.attachments = attachments;
         report.prepared(&self.context.config.features, home_dir().as_deref())
     }
 
-    fn file_with_gh(&self, report: &Report, url: &str, window: &mut Window, cx: &mut App) {
-        self.state.update(cx, |state, cx| {
-            state.sending = true;
-            cx.notify();
-        });
-        window.refresh();
+    fn file_with_gh(
+        &self, report: &Report, (url, fallback): (&str, &Report), window: &mut Window, cx: &mut App,
+    ) {
         let path = (self.context.gh_path)();
         let repo = self.context.config.repo.clone();
         let title = report.title.clone();
@@ -283,12 +367,12 @@ impl Form {
         let handle = window.window_handle();
         let url = url.to_string();
         let context = self.context.clone();
-        let screenshots = report.screenshots.clone();
+        let fallback = fallback.clone();
         cx.spawn(async move |cx| {
             let filed = filed.await;
             let _ = handle.update(cx, |_, window, cx| {
                 window.close_dialog(cx);
-                let notification = filed_notification(filed, &url, (&context, &screenshots), cx);
+                let notification = filed_notification(filed, &url, (&context, &fallback), cx);
                 window.push_notification(notification, cx);
             });
         })
@@ -299,14 +383,35 @@ impl Form {
 /// The dialog's line saying how Report will file, for tests and accessibility.
 const ROUTE_LINE: &str = "report-issue-route";
 
-/// Shows each screenshot in the file manager. Whether every one was shown:
-/// false when the app has no way to, or any reveal failed.
-fn reveal_all(context: &ReportContext, screenshots: &[PathBuf]) -> bool {
+/// Files `report` hands the reporter to drag in: its screenshots, and with
+/// `with_logs` its scrubbed log copies.
+fn files_to_reveal(report: &Report, with_logs: bool) -> Vec<&Path> {
+    let copies = report
+        .attachments
+        .iter()
+        .filter(|_| with_logs)
+        .filter_map(|a| a.path.as_deref());
+    report
+        .screenshots
+        .iter()
+        .map(PathBuf::as_path)
+        .chain(copies)
+        .collect()
+}
+
+/// Shows those files in the file manager. Whether every one was shown: false
+/// when the app has no way to, or any reveal failed; true when there was
+/// nothing to show.
+fn reveal_all(context: &ReportContext, report: &Report, with_logs: bool) -> bool {
+    let files = files_to_reveal(report, with_logs);
+    if files.is_empty() {
+        return true;
+    }
     let Some(reveal) = context.reveal else {
         return false;
     };
     // Every file is revealed even after one fails.
-    let shown: Vec<bool> = screenshots.iter().map(|path| reveal(path)).collect();
+    let shown: Vec<bool> = files.iter().map(|path| reveal(path)).collect();
     shown.iter().all(|&ok| ok)
 }
 
@@ -316,7 +421,7 @@ fn https_url(issue: &str) -> Option<&str> {
 }
 
 fn filed_notification(
-    filed: Result<String, String>, url: &str, (context, screenshots): (&ReportContext, &[PathBuf]),
+    filed: Result<String, String>, url: &str, (context, fallback): (&ReportContext, &Report),
     cx: &mut App,
 ) -> Notification {
     let lookup = context.lookup;
@@ -324,11 +429,11 @@ fn filed_notification(
     match filed {
         Ok(issue) => {
             let mut key = keys::FILED;
-            if !screenshots.is_empty() {
+            if !fallback.screenshots.is_empty() {
                 if let Some(page) = https_url(&issue) {
                     cx.open_url(page);
                 }
-                key = if reveal_all(context, screenshots) {
+                key = if reveal_all(context, fallback, false) {
                     keys::FILED_SCREENSHOTS
                 } else {
                     keys::FILED_SCREENSHOTS_BY_HAND
@@ -340,7 +445,7 @@ fn filed_notification(
         Err(reason) if context.config.features.browser_fallback => {
             cx.open_url(url);
             let mut message = fill(&text(lookup, keys::FALLBACK), &[("reason", &reason)]);
-            if !screenshots.is_empty() && !reveal_all(context, screenshots) {
+            if !reveal_all(context, fallback, true) {
                 message = format!(
                     "{message} {}",
                     text(lookup, keys::BROWSER_SCREENSHOTS_BY_HAND)
@@ -357,4 +462,12 @@ fn filed_notification(
 
 fn home_dir() -> Option<String> {
     std::env::var("HOME").ok().filter(|home| !home.is_empty())
+}
+
+/// What the reporter typed and chose, before the logs are read.
+struct Draft {
+    subject: String,
+    description: String,
+    kind: usize,
+    screenshots: Vec<PathBuf>,
 }

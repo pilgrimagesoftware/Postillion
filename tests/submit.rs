@@ -41,7 +41,8 @@ fn report() -> Report {
         diagnostics: "os: macOS".to_string(),
         attachments: vec![Attachment {
             name: "app.log".to_string(),
-            text: "token=supersecretvalue".to_string(),
+            text: Some("token=supersecretvalue".to_string()),
+            path: None,
         }],
         ..Report::default()
     }
@@ -233,4 +234,75 @@ fn a_headless_screenshot_list_is_filtered_and_capped() {
     let body = forge.filed.borrow()[0].1.clone();
     assert!(!body.contains("run.exe") && !body.contains("noext"));
     assert_eq!(body.matches("- `").count(), 5);
+}
+
+#[test]
+fn an_unreadable_log_is_said_so_and_its_home_path_is_scrubbed() {
+    let forge = FakeForge::new(true, Ok("https://github.com/o/r/issues/1".to_string()));
+    let report = Report {
+        attachments: vec![Attachment {
+            name: "App".into(),
+            text: None,
+            path: Some("/Users/ann/Library/app.log".into()),
+        }],
+        ..report()
+    };
+    submit(
+        &config(Features::default()),
+        &report,
+        &forge,
+        |_| false,
+        Some("/Users/ann"),
+    );
+    let body = forge.filed.borrow()[0].1.clone();
+    assert!(body.contains("App could not be read (~/Library/app.log)."));
+    assert!(!body.contains("/Users/ann"));
+}
+
+#[test]
+fn the_browser_fallback_names_copies_not_log_text() {
+    let forge = FakeForge::new(false, Err(String::new()));
+    let opened = RefCell::new(String::new());
+    let report = Report {
+        attachments: vec![Attachment {
+            name: "App".into(),
+            text: Some("secretline".into()),
+            path: Some("/tmp/copies/app.log".into()),
+        }],
+        ..report()
+    };
+    submit(
+        &config(Features::default()),
+        &report,
+        &forge,
+        |url| {
+            *opened.borrow_mut() = url.to_string();
+            true
+        },
+        None,
+    );
+    let url = opened.borrow().clone();
+    assert!(url.contains("attach%20%2Ftmp%2Fcopies%2Fapp%2Elog"));
+    assert!(!url.contains("secretline"));
+}
+
+#[test]
+fn a_log_holding_three_backticks_cannot_end_its_block() {
+    let forge = FakeForge::new(true, Ok("https://github.com/o/r/issues/1".to_string()));
+    let report = Report {
+        attachments: vec![Attachment {
+            name: "App".into(),
+            text: Some("```\nboom".into()),
+            path: None,
+        }],
+        ..report()
+    };
+    submit(
+        &config(Features::default()),
+        &report,
+        &forge,
+        |_| false,
+        None,
+    );
+    assert!(forge.filed.borrow()[0].1.contains("````\n```\nboom\n````"));
 }
