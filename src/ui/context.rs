@@ -1,5 +1,6 @@
 //! What an app hands the Report Issue dialog.
 
+use super::text::Lookup;
 use crate::report::Config;
 
 /// One diagnostics line, such as the app's version or platform.
@@ -17,6 +18,9 @@ pub struct ReportContext {
     pub diagnostics: Vec<Diagnostic>,
     pub label: Option<String>,
     pub gh_path: fn() -> String,
+    /// The app's text for each key in [`keys`](super::keys); `None` keeps the
+    /// English defaults.
+    pub lookup: Option<Lookup>,
 }
 
 /// The diagnostics as the markdown appended to an issue body.

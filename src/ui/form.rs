@@ -8,6 +8,7 @@ use gpui_kit::*;
 
 use super::context::{ReportContext, diagnostics_markdown};
 use super::state::{ReportState, Route, fields_filled};
+use super::text::{Lookup, fill, keys, text};
 use crate::body::{compose_url, issue_body};
 use crate::forge::{ForgeRunner, GhRunner};
 use crate::report::Report;
@@ -31,27 +32,26 @@ impl Form {
                 &self.subject.read(cx).value(),
                 &self.description.read(cx).value(),
             );
-        let label = |text: &'static str| {
+        let lookup = self.context.lookup;
+        let label = |key: &str| {
             div()
                 .text_xs()
                 .text_color(theme.muted_foreground)
-                .child(text)
+                .child(text(lookup, key))
         };
         let route_line = match route {
-            Route::Checking => "Checking for the GitHub CLI\u{2026}",
-            Route::Gh => "Report files the issue with the GitHub CLI (gh).",
-            Route::Browser => "Report opens a prefilled issue in your browser.",
-            Route::Unavailable => {
-                "Report needs the GitHub CLI (gh), which is missing or signed out."
-            }
+            Route::Checking => text(lookup, keys::ROUTE_CHECKING),
+            Route::Gh => text(lookup, keys::ROUTE_GH),
+            Route::Browser => text(lookup, keys::ROUTE_BROWSER),
+            Route::Unavailable => text(lookup, keys::ROUTE_UNAVAILABLE),
         };
         let mut column = div()
             .flex()
             .flex_col()
             .gap_2()
-            .child(label("Subject"))
+            .child(label(keys::SUBJECT_LABEL))
             .child(Input::new(&self.subject).w_full())
-            .child(label("Description"))
+            .child(label(keys::DESCRIPTION_LABEL))
             .child(Textarea::new(&self.description).w_full().h(px(120.)));
         if self.context.config.features.diagnostics {
             column = column.child(self.diagnostics_box(cx));
@@ -87,23 +87,27 @@ impl Form {
     }
 
     fn buttons(&self, enabled: bool, sending: bool) -> impl IntoElement {
+        let lookup = self.context.lookup;
         div()
             .flex()
             .justify_end()
             .gap_2()
             .child(
                 Button::new("report-issue-cancel")
-                    .label("Cancel")
+                    .label(text(lookup, keys::CANCEL))
                     .ghost()
                     .on_click(|_, window, cx| window.close_dialog(cx)),
             )
             .child(
                 Button::new("report-issue-report")
-                    .label(if sending {
-                        "Reporting\u{2026}"
-                    } else {
-                        "Report"
-                    })
+                    .label(text(
+                        lookup,
+                        if sending {
+                            keys::REPORTING
+                        } else {
+                            keys::REPORT
+                        },
+                    ))
                     .primary()
                     .disabled(!enabled)
                     .on_click({
@@ -164,11 +168,12 @@ impl Form {
         let handle = window.window_handle();
         let url = url.to_string();
         let fallback = self.context.config.features.browser_fallback;
+        let lookup = self.context.lookup;
         cx.spawn(async move |cx| {
             let filed = filed.await;
             let _ = handle.update(cx, |_, window, cx| {
                 window.close_dialog(cx);
-                let notification = filed_notification(filed, &url, fallback, cx);
+                let notification = filed_notification(filed, &url, (fallback, lookup), cx);
                 window.push_notification(notification, cx);
             });
         })
@@ -180,19 +185,22 @@ impl Form {
 const ROUTE_LINE: &str = "report-issue-route";
 
 fn filed_notification(
-    filed: Result<String, String>, url: &str, fallback: bool, cx: &mut App,
+    filed: Result<String, String>, url: &str, (fallback, lookup): (bool, Option<Lookup>),
+    cx: &mut App,
 ) -> Notification {
+    let title = text(lookup, keys::TITLE);
     match filed {
-        Ok(issue) => Notification::success(format!("Filed {issue}")).title("Issue reported"),
+        Ok(issue) => Notification::success(fill(&text(lookup, keys::FILED), &[("issue", &issue)]))
+            .title(text(lookup, keys::FILED_TITLE)),
         Err(reason) if fallback => {
             cx.open_url(url);
-            Notification::warning(format!(
-                "The GitHub CLI couldn't file it ({reason}), so it opened in your browser instead."
-            ))
-            .title("Report Issue")
+            Notification::warning(fill(&text(lookup, keys::FALLBACK), &[("reason", &reason)]))
+                .title(title)
         }
-        Err(reason) => Notification::error(format!("The GitHub CLI couldn't file it ({reason})."))
-            .title("Report Issue"),
+        Err(reason) => {
+            Notification::error(fill(&text(lookup, keys::FAILED), &[("reason", &reason)]))
+                .title(title)
+        }
     }
 }
 

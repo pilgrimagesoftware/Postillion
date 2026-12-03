@@ -23,10 +23,13 @@ let context = ReportContext {
     diagnostics: vec![Diagnostic { label: "Version".into(), value: "0.15.0".into() }],
     label: Some("bug".into()),
     gh_path: || login_shell_path().to_string(),
+    lookup: None, // or Some(app_text) to localize; see below
 };
 cx.defer(move |cx| ui::open(cx, context, None));
 // For a failed action: ui::open(cx, context, Some(Prefill::of(&message, Some(&detail))))
 ```
+
+Text: every string in the dialog is looked up through `ReportContext::lookup`, a `fn(&str) -> Option<String>` called with a key from `postillion::ui::keys` (`report_issue.title`, `report_issue.route.gh`, ...). Return `None` for English. `{issue}` and `{reason}` markers in the filed and failure messages are filled in by Postillion.
 
 Headless submission, without the dialog:
 
