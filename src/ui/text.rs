@@ -11,35 +11,51 @@
 /// the English default.
 pub type Lookup = fn(&str) -> Option<String>;
 
-/// The keys the dialog looks up.
+/// The keys the dialog looks up. Renaming one is a breaking change: a host's
+/// translations are filed under these names.
 pub mod keys {
+    /// The dialog's title, and the heading of its warning and error toasts.
     pub const TITLE: &str = "report_issue.title";
+    /// The caption above the subject field.
     pub const SUBJECT_LABEL: &str = "report_issue.subject_label";
+    /// The hint inside the empty subject field.
     pub const SUBJECT_PLACEHOLDER: &str = "report_issue.subject_placeholder";
+    /// The caption above the description field.
     pub const DESCRIPTION_LABEL: &str = "report_issue.description_label";
+    /// The hint inside the empty description field.
     pub const DESCRIPTION_PLACEHOLDER: &str = "report_issue.description_placeholder";
+    /// The button that closes the dialog without filing.
     pub const CANCEL: &str = "report_issue.cancel";
+    /// The button that files the report.
     pub const REPORT: &str = "report_issue.report";
+    /// The Report button's label while the report is being filed.
     pub const REPORTING: &str = "report_issue.reporting";
+    /// The route line while `gh` readiness is still being checked.
     pub const ROUTE_CHECKING: &str = "report_issue.route.checking";
+    /// The route line when Report files the issue through `gh`.
     pub const ROUTE_GH: &str = "report_issue.route.gh";
+    /// The route line when Report opens a prefilled issue in the browser.
     pub const ROUTE_BROWSER: &str = "report_issue.route.browser";
+    /// The route line when `gh` is missing or signed out and the browser
+    /// fallback is off.
     pub const ROUTE_UNAVAILABLE: &str = "report_issue.route.unavailable";
-    /// Success toast body; `{issue}` is the new issue's URL.
+    /// The success toast's body. `{issue}` is the new issue's URL.
     pub const FILED: &str = "report_issue.filed";
+    /// The success toast's heading.
     pub const FILED_TITLE: &str = "report_issue.filed_title";
-    /// Warning toast body; `{reason}` is why `gh` failed.
+    /// The warning toast's body when `gh` failed and the browser opened
+    /// instead. `{reason}` is why `gh` failed.
     pub const FALLBACK: &str = "report_issue.fallback";
-    /// Error toast body; `{reason}` is why `gh` failed.
+    /// The error toast's body when `gh` failed and there is no browser
+    /// fallback. `{reason}` is why `gh` failed.
     pub const FAILED: &str = "report_issue.failed";
 }
 
 /// The English text for `key`, or the key itself for one the dialog does not
-/// define.
+/// define. In the order of [`keys`].
 fn default(key: &str) -> &str {
     match key {
         keys::TITLE => "Report Issue",
-        keys::FILED_TITLE => "Issue reported",
         keys::SUBJECT_LABEL => "Subject",
         keys::SUBJECT_PLACEHOLDER => "Subject",
         keys::DESCRIPTION_LABEL => "Description",
@@ -54,6 +70,7 @@ fn default(key: &str) -> &str {
             "Report needs the GitHub CLI (gh), which is missing or signed out."
         }
         keys::FILED => "Filed {issue}",
+        keys::FILED_TITLE => "Issue reported",
         keys::FALLBACK => {
             "The GitHub CLI couldn't file it ({reason}), so it opened in your browser instead."
         }
@@ -69,13 +86,31 @@ pub fn text(lookup: Option<Lookup>, key: &str) -> String {
         .unwrap_or_else(|| default(key).to_string())
 }
 
-/// `template` with each `{name}` replaced by its value in `values`.
+/// `template` with each `{name}` replaced by its value in `values`, in one
+/// pass: a value that itself holds `{name}` is left as it is.
 pub fn fill(template: &str, values: &[(&str, &str)]) -> String {
-    values
-        .iter()
-        .fold(template.to_string(), |text, (name, value)| {
-            text.replace(&format!("{{{name}}}"), value)
-        })
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(start) = rest.find('{') {
+        out.push_str(&rest[..start]);
+        let tail = &rest[start + 1..];
+        let found = values.iter().find(|(name, _)| {
+            tail.strip_prefix(name)
+                .is_some_and(|after| after.starts_with('}'))
+        });
+        match found {
+            Some((name, value)) => {
+                out.push_str(value);
+                rest = &tail[name.len() + 1..];
+            }
+            None => {
+                out.push('{');
+                rest = tail;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 #[cfg(test)]
@@ -110,6 +145,32 @@ mod tests {
     fn fill_replaces_every_marker() {
         let filled = fill("{a} and {a} and {b}", &[("a", "1"), ("b", "2")]);
         assert_eq!(filled, "1 and 1 and 2");
+    }
+
+    #[test]
+    fn fill_does_not_resubstitute_values() {
+        let filled = fill(
+            "{reason} / {issue}",
+            &[("reason", "{issue}"), ("issue", "URL")],
+        );
+        assert_eq!(filled, "{issue} / URL");
+    }
+
+    #[test]
+    fn host_template_is_filled() {
+        fn german(key: &str) -> Option<String> {
+            (key == keys::FILED).then(|| "Gemeldet: {issue}".to_string())
+        }
+        let filled = fill(
+            &text(Some(german), keys::FILED),
+            &[("issue", "https://x/1")],
+        );
+        assert_eq!(filled, "Gemeldet: https://x/1");
+    }
+
+    #[test]
+    fn unmatched_brace_is_kept() {
+        assert_eq!(fill("a { b {issue}", &[("issue", "1")]), "a { b 1");
     }
 
     #[test]

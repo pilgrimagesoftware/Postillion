@@ -8,7 +8,7 @@ use gpui_kit::*;
 
 use super::context::{ReportContext, diagnostics_markdown};
 use super::state::{ReportState, Route, fields_filled};
-use super::text::{Lookup, fill, keys, text};
+use super::text::{fill, keys, text};
 use crate::body::{compose_url, issue_body};
 use crate::forge::{ForgeRunner, GhRunner};
 use crate::report::Report;
@@ -167,13 +167,12 @@ impl Form {
         });
         let handle = window.window_handle();
         let url = url.to_string();
-        let fallback = self.context.config.features.browser_fallback;
-        let lookup = self.context.lookup;
+        let context = self.context.clone();
         cx.spawn(async move |cx| {
             let filed = filed.await;
             let _ = handle.update(cx, |_, window, cx| {
                 window.close_dialog(cx);
-                let notification = filed_notification(filed, &url, (fallback, lookup), cx);
+                let notification = filed_notification(filed, &url, &context, cx);
                 window.push_notification(notification, cx);
             });
         })
@@ -185,14 +184,14 @@ impl Form {
 const ROUTE_LINE: &str = "report-issue-route";
 
 fn filed_notification(
-    filed: Result<String, String>, url: &str, (fallback, lookup): (bool, Option<Lookup>),
-    cx: &mut App,
+    filed: Result<String, String>, url: &str, context: &ReportContext, cx: &mut App,
 ) -> Notification {
+    let lookup = context.lookup;
     let title = text(lookup, keys::TITLE);
     match filed {
         Ok(issue) => Notification::success(fill(&text(lookup, keys::FILED), &[("issue", &issue)]))
             .title(text(lookup, keys::FILED_TITLE)),
-        Err(reason) if fallback => {
+        Err(reason) if context.config.features.browser_fallback => {
             cx.open_url(url);
             Notification::warning(fill(&text(lookup, keys::FALLBACK), &[("reason", &reason)]))
                 .title(title)
