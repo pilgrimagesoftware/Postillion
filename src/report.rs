@@ -1,6 +1,9 @@
 //! What a report carries, and the per-app switches that decide what it keeps.
 
+use std::path::PathBuf;
+
 use crate::scrub::scrub;
+use crate::ui::Lookup;
 
 /// A log file the user chose to attach, already read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -9,13 +12,13 @@ pub struct Attachment {
     pub text: String,
 }
 
-/// The features an app turns on. Logs and diagnostics are both opt-out, and
-/// the browser fallback is opt-out too.
+/// The features an app turns on. Every one is on by default and opt-out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Features {
     pub diagnostics: bool,
     pub logs: bool,
     pub browser_fallback: bool,
+    pub screenshots: bool,
 }
 
 impl Default for Features {
@@ -24,6 +27,7 @@ impl Default for Features {
             diagnostics: true,
             logs: true,
             browser_fallback: true,
+            screenshots: true,
         }
     }
 }
@@ -68,13 +72,17 @@ fn is_repo_slug(repo: &str) -> bool {
 }
 
 /// A report as the user filled it in.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Report {
     pub title: String,
     pub description: String,
     pub label: Option<String>,
     pub diagnostics: String,
     pub attachments: Vec<Attachment>,
+    /// Screenshots the reporter will add by hand; named in the body, never read.
+    pub screenshots: Vec<PathBuf>,
+    /// The app's text lookup, for the headings the body writes.
+    pub lookup: Option<Lookup>,
 }
 
 impl Report {
@@ -103,6 +111,12 @@ impl Report {
             label: self.label.clone(),
             diagnostics,
             attachments,
+            screenshots: if features.screenshots {
+                self.screenshots.clone()
+            } else {
+                Vec::new()
+            },
+            lookup: self.lookup,
         }
     }
 }

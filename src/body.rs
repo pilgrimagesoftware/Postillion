@@ -4,6 +4,7 @@
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
 use crate::report::Report;
+use crate::screenshots;
 
 /// The description, the diagnostics under a rule, then each attached log in full.
 pub fn issue_body(report: &Report) -> String {
@@ -45,10 +46,15 @@ pub fn compose_url(repo: &str, report: &Report) -> String {
 
 /// The description, then the app's diagnostics under a rule when it gave any.
 fn base_body(report: &Report) -> String {
-    if report.diagnostics.is_empty() {
-        return report.description.clone();
+    let mut body = report.description.clone();
+    if !report.diagnostics.is_empty() {
+        body = format!("{body}\n\n---\n{}\n", report.diagnostics);
     }
-    format!("{}\n\n---\n{}\n", report.description, report.diagnostics)
+    body.push_str(&screenshots::body_section(
+        &report.screenshots,
+        report.lookup,
+    ));
+    body
 }
 
 fn encode(text: &str) -> String {
