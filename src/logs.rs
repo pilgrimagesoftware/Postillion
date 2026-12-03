@@ -30,37 +30,100 @@ pub struct LogSource {
     pub path: Option<PathBuf>,
 }
 
+/// Everything the logs may add to one report, so several of them still fit
+/// in GitHub's 65,536-character issue body beside the description.
+pub const MAX_TOTAL_BYTES: usize = 2 * TAIL_BYTES;
+
 /// Reads the tail of `source`, scrubbed for publishing. Blocks on the file
 /// system, so callers run it off the UI thread. An unreadable log - it may
-/// simply not have been written yet - becomes an attachment with no text
-/// rather than an error.
+/// simply not have been written yet, or not be a regular file - becomes an
+/// attachment with no text rather than an error.
+///
+/// The attachment carries no path: the real location of a log must not reach
+/// a report, and a scrubbed copy gets its own path from [`write_copies`].
 pub fn read(source: &LogSource, home: Option<&str>) -> Attachment {
     let text = source
         .path
         .as_deref()
         .and_then(|path| read_tail(path).ok())
-        .map(|bytes| scrub(&tail(&bytes, TAIL_LINES), home));
+        .map(|bytes| cap_tail(&scrub(&tail(&bytes, TAIL_LINES), home), TAIL_BYTES));
     Attachment {
         name: source.name.clone(),
         text,
-        path: source.path.clone(),
+        path: None,
     }
 }
 
-/// The last [`TAIL_BYTES`] of the file, without reading the rest.
+/// [`read`] for each of `sources`, trimmed to [`MAX_TOTAL_BYTES`] together.
+pub fn read_all(sources: &[LogSource], home: Option<&str>) -> Vec<Attachment> {
+    let mut attachments: Vec<Attachment> =
+        sources.iter().map(|source| read(source, home)).collect();
+    fit(&mut attachments, MAX_TOTAL_BYTES);
+    attachments
+}
+
+/// Shortens the attachments' texts, keeping each one's end, until together
+/// they hold at most `total` bytes.
+pub fn fit(attachments: &mut [Attachment], total: usize) {
+    let used: usize = attachments
+        .iter()
+        .filter_map(|attachment| attachment.text.as_ref())
+        .map(String::len)
+        .sum();
+    if used <= total || attachments.is_empty() {
+        return;
+    }
+    let each = total / attachments.len();
+    for text in attachments.iter_mut().filter_map(|a| a.text.as_mut()) {
+        *text = cap_tail(text, each);
+    }
+}
+
+/// The end of `text`, at most `max` bytes, starting at a line. The first line
+/// of a cut is a fragment, so it is dropped like [`read_tail`] drops it.
+fn cap_tail(text: &str, max: usize) -> String {
+    if text.len() <= max {
+        return text.to_string();
+    }
+    let mut start = text.len() - max;
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
+    let cut = &text[start..];
+    cut.split_once('\n')
+        .map_or_else(String::new, |(_, rest)| rest.to_string())
+}
+
+/// The last [`TAIL_BYTES`] of a regular file, without reading the rest. A
+/// FIFO, device or directory is refused: reading one can block forever or
+/// never end.
 fn read_tail(path: &Path) -> std::io::Result<Vec<u8>> {
+    let refuse = || std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a regular file");
+    // Checked before opening: opening a FIFO blocks until a writer appears.
+    if !std::fs::metadata(path)?.is_file() {
+        return Err(refuse());
+    }
     let mut file = std::fs::File::open(path)?;
-    let length = file.metadata()?.len();
-    let start = length.saturating_sub(u64::try_from(TAIL_BYTES).unwrap_or(u64::MAX));
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(refuse());
+    }
+    let budget = u64::try_from(TAIL_BYTES).unwrap_or(u64::MAX);
+    let start = metadata.len().saturating_sub(budget);
     file.seek(SeekFrom::Start(start))?;
     let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)?;
+    // Bounded even if the file grew since the metadata was read.
+    file.take(budget).read_to_end(&mut bytes)?;
     // Cut mid-line, the first line is a fragment; drop it rather than attach
-    // half an entry.
-    if start > 0
-        && let Some(newline) = bytes.iter().position(|&byte| byte == b'\n')
-    {
-        bytes.drain(..=newline);
+    // half an entry, or a half-cut secret. With no newline the whole read is
+    // a fragment.
+    if start > 0 {
+        match bytes.iter().position(|&byte| byte == b'\n') {
+            Some(newline) => {
+                bytes.drain(..=newline);
+            }
+            None => bytes.clear(),
+        }
     }
     Ok(bytes)
 }
@@ -139,7 +202,7 @@ mod tests {
     }
 
     #[test]
-    fn read_scrubs_and_keeps_the_path() {
+    fn read_scrubs_and_never_carries_the_path() {
         let dir = scratch("read");
         let path = dir.join("app.log");
         std::fs::write(&path, "line\ntoken=hunter2secret\n").unwrap();
@@ -149,7 +212,7 @@ mod tests {
             path: Some(path.clone()),
         };
         let attachment = read(&source, None);
-        assert_eq!(attachment.path, Some(path));
+        assert_eq!(attachment.path, None);
         assert!(attachment.text.unwrap().contains("token=<redacted>"));
     }
 
@@ -197,5 +260,69 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "scrubbed");
         assert_eq!(copies[1].path, None);
         assert!(!old.exists());
+    }
+
+    #[test]
+    fn a_directory_reads_as_no_text() {
+        let dir = scratch("dir");
+        let source = LogSource {
+            name: "App".into(),
+            copy_name: "app.log".into(),
+            path: Some(dir),
+        };
+        assert_eq!(read(&source, None).text, None);
+    }
+
+    #[test]
+    fn a_cut_line_is_dropped_whole_so_no_secret_is_left_half_cut() {
+        let dir = scratch("cut");
+        let path = dir.join("app.log");
+        let content = format!(
+            "token=secretvalue\n{}",
+            "ok\n".repeat((TAIL_BYTES - 12) / 3)
+        );
+        assert_eq!(content.len(), TAIL_BYTES + 6);
+        std::fs::write(&path, content).unwrap();
+        let bytes = read_tail(&path).unwrap();
+        let text = String::from_utf8(bytes).unwrap();
+        assert!(text.starts_with("ok"));
+        assert!(!text.contains("secret") && !text.contains("value"));
+    }
+
+    #[test]
+    fn a_log_without_newlines_that_is_cut_reads_as_empty() {
+        let dir = scratch("flat");
+        let path = dir.join("flat.log");
+        std::fs::write(&path, "\u{e9}".repeat(TAIL_BYTES)).unwrap();
+        assert_eq!(read_tail(&path).unwrap(), Vec::<u8>::new());
+    }
+
+    #[test]
+    fn a_multibyte_cut_never_yields_invalid_text() {
+        let text = format!("{}\n{}", "\u{e9}".repeat(100), "\u{e9}".repeat(100));
+        let capped = cap_tail(&text, 101);
+        assert!(capped.len() <= 101);
+        assert!(capped.chars().all(|c| c == '\u{e9}'));
+    }
+
+    #[test]
+    fn several_logs_are_trimmed_to_the_total_keeping_their_ends() {
+        let big = |name: &str| Attachment {
+            name: name.into(),
+            text: Some(format!("start\n{}end", "line\n".repeat(100))),
+            path: None,
+        };
+        let mut attachments = vec![big("A"), big("B"), big("C")];
+        fit(&mut attachments, 300);
+        let used: usize = attachments
+            .iter()
+            .map(|a| a.text.as_ref().unwrap().len())
+            .sum();
+        assert!(used <= 300);
+        assert!(
+            attachments
+                .iter()
+                .all(|a| a.text.as_ref().unwrap().ends_with("end"))
+        );
     }
 }
