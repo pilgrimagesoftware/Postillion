@@ -209,5 +209,28 @@ fn screenshots_feature_off_drops_them() {
         ..Features::default()
     };
     submit(&config(features), &report, &forge, |_| false, None);
-    assert!(!forge.filed.borrow()[0].1.contains("shot.png"));
+    let body = forge.filed.borrow()[0].1.clone();
+    assert!(!body.contains("shot.png"));
+    assert!(!body.contains("### Screenshots"));
+}
+
+#[test]
+fn a_headless_screenshot_list_is_filtered_and_capped() {
+    let forge = FakeForge::new(true, Ok("https://github.com/o/r/issues/1".to_string()));
+    let mut shots: Vec<std::path::PathBuf> = vec!["/a/run.exe".into(), "/a/noext".into()];
+    shots.extend((0..9).map(|n| std::path::PathBuf::from(format!("/b/{n}.png"))));
+    let report = Report {
+        screenshots: shots,
+        ..report()
+    };
+    submit(
+        &config(Features::default()),
+        &report,
+        &forge,
+        |_| false,
+        None,
+    );
+    let body = forge.filed.borrow()[0].1.clone();
+    assert!(!body.contains("run.exe") && !body.contains("noext"));
+    assert_eq!(body.matches("- `").count(), 5);
 }

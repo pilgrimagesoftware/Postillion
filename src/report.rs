@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use crate::screenshots;
 use crate::scrub::scrub;
 use crate::ui::Lookup;
 
@@ -112,7 +113,7 @@ impl Report {
             diagnostics,
             attachments,
             screenshots: if features.screenshots {
-                self.screenshots.clone()
+                screenshots::filter(&self.screenshots)
             } else {
                 Vec::new()
             },

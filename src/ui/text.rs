@@ -62,6 +62,9 @@ pub mod keys {
     pub const FILED_SCREENSHOTS: &str = "report_issue.filed_screenshots";
     /// As [`FILED_SCREENSHOTS`], for an app that cannot show files.
     pub const FILED_SCREENSHOTS_BY_HAND: &str = "report_issue.filed_screenshots_by_hand";
+    /// The note when the app cannot show the screenshots and the issue is
+    /// being composed in the browser.
+    pub const BROWSER_SCREENSHOTS_BY_HAND: &str = "report_issue.browser_screenshots_by_hand";
     /// The error toast's body when `gh` failed and there is no browser
     /// fallback. `{reason}` is why `gh` failed.
     pub const FAILED: &str = "report_issue.failed";
@@ -100,6 +103,9 @@ fn default(key: &str) -> &str {
         }
         keys::FILED_SCREENSHOTS_BY_HAND => {
             "Filed {issue}. Attach your screenshots to it on the issue page."
+        }
+        keys::BROWSER_SCREENSHOTS_BY_HAND => {
+            "Attach your screenshots to the issue in your browser."
         }
         keys::FAILED => "The GitHub CLI couldn't file it ({reason}).",
         other => other,
@@ -208,6 +214,7 @@ mod tests {
             keys::SUBJECT_PLACEHOLDER,
             keys::DESCRIPTION_LABEL,
             keys::DESCRIPTION_PLACEHOLDER,
+            keys::BROWSER_SCREENSHOTS_BY_HAND,
             keys::CANCEL,
             keys::REPORT,
             keys::REPORTING,
