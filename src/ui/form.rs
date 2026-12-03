@@ -245,8 +245,13 @@ impl Form {
             Route::Gh => self.file_with_gh(&report, &url, window, cx),
             Route::Checking | Route::Browser => {
                 cx.open_url(&url);
-                reveal_all(&self.context, &report.screenshots);
+                let shown = reveal_all(&self.context, &report.screenshots);
                 window.close_dialog(cx);
+                if !report.screenshots.is_empty() && !shown {
+                    let note = text(self.context.lookup, keys::BROWSER_SCREENSHOTS_BY_HAND);
+                    let title = text(self.context.lookup, keys::TITLE);
+                    window.push_notification(Notification::info(note).title(title), cx);
+                }
             }
         }
     }
@@ -294,13 +299,20 @@ impl Form {
 /// The dialog's line saying how Report will file, for tests and accessibility.
 const ROUTE_LINE: &str = "report-issue-route";
 
-/// Shows each screenshot in the file manager, when the app can.
-fn reveal_all(context: &ReportContext, screenshots: &[PathBuf]) {
-    if let Some(reveal) = context.reveal {
-        for path in screenshots {
-            reveal(path);
-        }
-    }
+/// Shows each screenshot in the file manager. Whether every one was shown:
+/// false when the app has no way to, or any reveal failed.
+fn reveal_all(context: &ReportContext, screenshots: &[PathBuf]) -> bool {
+    let Some(reveal) = context.reveal else {
+        return false;
+    };
+    // Every file is revealed even after one fails.
+    let shown: Vec<bool> = screenshots.iter().map(|path| reveal(path)).collect();
+    shown.iter().all(|&ok| ok)
+}
+
+/// `issue` when it is an https URL, which is all `gh` should print.
+fn https_url(issue: &str) -> Option<&str> {
+    issue.starts_with("https://").then_some(issue)
 }
 
 fn filed_notification(
@@ -311,23 +323,30 @@ fn filed_notification(
     let title = text(lookup, keys::TITLE);
     match filed {
         Ok(issue) => {
-            let key = match (screenshots.is_empty(), context.reveal) {
-                (true, _) => keys::FILED,
-                (false, Some(_)) => keys::FILED_SCREENSHOTS,
-                (false, None) => keys::FILED_SCREENSHOTS_BY_HAND,
-            };
+            let mut key = keys::FILED;
             if !screenshots.is_empty() {
-                cx.open_url(&issue);
-                reveal_all(context, screenshots);
+                if let Some(page) = https_url(&issue) {
+                    cx.open_url(page);
+                }
+                key = if reveal_all(context, screenshots) {
+                    keys::FILED_SCREENSHOTS
+                } else {
+                    keys::FILED_SCREENSHOTS_BY_HAND
+                };
             }
             Notification::success(fill(&text(lookup, key), &[("issue", &issue)]))
                 .title(text(lookup, keys::FILED_TITLE))
         }
         Err(reason) if context.config.features.browser_fallback => {
             cx.open_url(url);
-            reveal_all(context, screenshots);
-            Notification::warning(fill(&text(lookup, keys::FALLBACK), &[("reason", &reason)]))
-                .title(title)
+            let mut message = fill(&text(lookup, keys::FALLBACK), &[("reason", &reason)]);
+            if !screenshots.is_empty() && !reveal_all(context, screenshots) {
+                message = format!(
+                    "{message} {}",
+                    text(lookup, keys::BROWSER_SCREENSHOTS_BY_HAND)
+                );
+            }
+            Notification::warning(message).title(title)
         }
         Err(reason) => {
             Notification::error(fill(&text(lookup, keys::FAILED), &[("reason", &reason)]))
