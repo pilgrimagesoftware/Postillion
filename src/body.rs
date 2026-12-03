@@ -14,10 +14,13 @@ pub fn issue_body(report: &Report) -> String {
     let mut body = base_body(report);
     for attachment in &report.attachments {
         match &attachment.text {
-            Some(text) => body.push_str(&format!(
-                "\n### {}\n\n````\n{text}\n````\n",
-                attachment.name
-            )),
+            Some(text) => {
+                let fence = fence_for(text);
+                body.push_str(&format!(
+                    "\n### {}\n\n{fence}\n{text}\n{fence}\n",
+                    attachment.name
+                ));
+            }
             None => body.push_str(&format!("\n{}\n", unreadable(report, attachment))),
         }
     }
@@ -51,15 +54,24 @@ pub fn compose_body(report: &Report) -> String {
     body
 }
 
+/// The line for a log that could not be read. It names the log, never where
+/// it lives: the body is public.
 fn unreadable(report: &Report, attachment: &Attachment) -> String {
-    let path = attachment.path.as_ref().map_or_else(
-        || text(report.lookup, keys::LOGS_NO_PATH),
-        |path| path.display().to_string(),
-    );
     fill(
         &text(report.lookup, keys::LOGS_UNREADABLE),
-        &[("log", &attachment.name), ("path", &path)],
+        &[("log", &attachment.name)],
     )
+}
+
+/// A code fence longer than any backtick run in `text`, and at least three
+/// long, so no line of the log can end the block early.
+fn fence_for(text: &str) -> String {
+    let longest = text
+        .split(|c| c != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or_default();
+    "`".repeat((longest + 1).max(3))
 }
 
 /// The repository's new-issue page with the title, body and label pre-filled.

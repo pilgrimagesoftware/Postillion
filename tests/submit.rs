@@ -237,7 +237,7 @@ fn a_headless_screenshot_list_is_filtered_and_capped() {
 }
 
 #[test]
-fn an_unreadable_log_is_said_so_and_its_home_path_is_scrubbed() {
+fn an_unreadable_log_is_said_so_without_its_path() {
     let forge = FakeForge::new(true, Ok("https://github.com/o/r/issues/1".to_string()));
     let report = Report {
         attachments: vec![Attachment {
@@ -255,8 +255,8 @@ fn an_unreadable_log_is_said_so_and_its_home_path_is_scrubbed() {
         Some("/Users/ann"),
     );
     let body = forge.filed.borrow()[0].1.clone();
-    assert!(body.contains("App could not be read (~/Library/app.log)."));
-    assert!(!body.contains("/Users/ann"));
+    assert!(body.contains("App could not be read."));
+    assert!(!body.contains("Library") && !body.contains("/Users/ann"));
 }
 
 #[test]
@@ -305,4 +305,26 @@ fn a_log_holding_three_backticks_cannot_end_its_block() {
         None,
     );
     assert!(forge.filed.borrow()[0].1.contains("````\n```\nboom\n````"));
+}
+
+#[test]
+fn a_log_with_a_long_backtick_run_cannot_end_its_block() {
+    let forge = FakeForge::new(true, Ok("https://github.com/o/r/issues/1".to_string()));
+    let report = Report {
+        attachments: vec![Attachment {
+            name: "App".into(),
+            text: Some("`````\nboom".into()),
+            path: None,
+        }],
+        ..report()
+    };
+    submit(
+        &config(Features::default()),
+        &report,
+        &forge,
+        |_| false,
+        None,
+    );
+    let body = forge.filed.borrow()[0].1.clone();
+    assert!(body.contains("``````\n`````\nboom\n``````"));
 }

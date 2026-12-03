@@ -67,11 +67,8 @@ pub mod keys {
     /// A body line naming a scrubbed log copy to drag in. `{log}` is the
     /// log's name and `{path}` the copy's path.
     pub const LOGS_BY_HAND: &str = "report_issue.logs.by_hand";
-    /// A body line for a log that could not be read. `{log}` is its name and
-    /// `{path}` where it should have been.
+    /// A body line for a log that could not be read. `{log}` is its name.
     pub const LOGS_UNREADABLE: &str = "report_issue.logs.unreadable";
-    /// What `{path}` reads as for a log with no location at all.
-    pub const LOGS_NO_PATH: &str = "report_issue.logs.no_path";
     /// The note when the app cannot show the screenshots or log copies and the issue is
     /// being composed in the browser.
     pub const BROWSER_FILES_BY_HAND: &str = "report_issue.browser_files_by_hand";
@@ -116,8 +113,7 @@ fn default(key: &str) -> &str {
         }
         keys::LOGS_HEADING => "Attached logs",
         keys::LOGS_BY_HAND => "{log}: attach {path}",
-        keys::LOGS_UNREADABLE => "{log} could not be read ({path}).",
-        keys::LOGS_NO_PATH => "no log location",
+        keys::LOGS_UNREADABLE => "{log} could not be read.",
         keys::BROWSER_FILES_BY_HAND => {
             "Attach your screenshots and logs to the issue in your browser."
         }
@@ -234,7 +230,6 @@ mod tests {
             keys::LOGS_HEADING,
             keys::LOGS_BY_HAND,
             keys::LOGS_UNREADABLE,
-            keys::LOGS_NO_PATH,
             keys::REPORTING,
             keys::ROUTE_CHECKING,
             keys::ROUTE_GH,
