@@ -47,7 +47,9 @@ pub fn read(source: &LogSource, home: Option<&str>) -> Attachment {
         .path
         .as_deref()
         .and_then(|path| read_tail(path).ok())
-        .map(|bytes| cap_tail(&scrub(&tail(&bytes, TAIL_LINES), home), TAIL_BYTES));
+        .map(|bytes| cap_tail(&scrub(&tail(&bytes, TAIL_LINES), home), TAIL_BYTES))
+        // A tail that came to nothing reads as unreadable, not as an empty block.
+        .filter(|text| !text.is_empty());
     Attachment {
         name: source.name.clone(),
         text,
@@ -96,18 +98,23 @@ fn cap_tail(text: &str, max: usize) -> String {
 }
 
 /// The last [`TAIL_BYTES`] of a regular file, without reading the rest. A
-/// FIFO, device or directory is refused: reading one can block forever or
-/// never end.
+/// FIFO, device or directory is refused after opening without blocking:
+/// reading one can block forever or never end.
 fn read_tail(path: &Path) -> std::io::Result<Vec<u8>> {
-    let refuse = || std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a regular file");
-    // Checked before opening: opening a FIFO blocks until a writer appears.
-    if !std::fs::metadata(path)?.is_file() {
-        return Err(refuse());
-    }
-    let mut file = std::fs::File::open(path)?;
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    // Never block on open: a FIFO swapped in for the log would otherwise wait
+    // for a writer forever. The handle is checked after opening, so nothing
+    // can be swapped in between a check and the open.
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
+    let mut file = options.open(path)?;
     let metadata = file.metadata()?;
     if !metadata.is_file() {
-        return Err(refuse());
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "not a regular file",
+        ));
     }
     let budget = u64::try_from(TAIL_BYTES).unwrap_or(u64::MAX);
     let start = metadata.len().saturating_sub(budget);
@@ -333,5 +340,88 @@ mod tests {
         );
         assert_ne!(a, b);
         assert_eq!(std::fs::read_to_string(b).unwrap(), "two");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_is_refused_without_blocking() {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        let dir = scratch("fifo");
+        let path = dir.join("pipe.log");
+        let c_path = CString::new(path.as_os_str().as_bytes()).unwrap();
+        // SAFETY: c_path is a valid NUL-terminated path that outlives the call.
+        assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
+        assert!(read_tail(&path).is_err());
+    }
+
+    fn source_at(path: PathBuf) -> LogSource {
+        LogSource {
+            name: "App".into(),
+            copy_name: "app.log".into(),
+            path: Some(path),
+        }
+    }
+
+    #[test]
+    fn an_empty_log_reads_as_no_text() {
+        let path = scratch("empty").join("empty.log");
+        std::fs::write(&path, "").unwrap();
+        assert_eq!(read(&source_at(path), None).text, None);
+    }
+
+    #[test]
+    fn a_directory_reads_as_no_text() {
+        assert_eq!(read(&source_at(scratch("dir")), None).text, None);
+    }
+
+    #[test]
+    fn a_cut_line_is_dropped_whole_so_no_secret_is_left_half_cut() {
+        let path = scratch("cut").join("app.log");
+        let content = format!(
+            "token=secretvalue\n{}",
+            "ok\n".repeat((TAIL_BYTES - 12) / 3)
+        );
+        assert_eq!(content.len(), TAIL_BYTES + 6);
+        std::fs::write(&path, content).unwrap();
+        let text = String::from_utf8(read_tail(&path).unwrap()).unwrap();
+        assert!(text.starts_with("ok"));
+        assert!(!text.contains("secret") && !text.contains("value"));
+    }
+
+    #[test]
+    fn a_log_without_newlines_that_is_cut_reads_as_empty() {
+        let path = scratch("flat").join("flat.log");
+        std::fs::write(&path, "\u{e9}".repeat(TAIL_BYTES)).unwrap();
+        assert_eq!(read_tail(&path).unwrap(), Vec::<u8>::new());
+    }
+
+    #[test]
+    fn a_multibyte_cut_never_yields_invalid_text() {
+        let text = format!("{}\n{}", "\u{e9}".repeat(100), "\u{e9}".repeat(100));
+        let capped = cap_tail(&text, 101);
+        assert!(capped.len() <= 101);
+        assert!(capped.chars().all(|c| c == '\u{e9}'));
+    }
+
+    #[test]
+    fn several_logs_are_trimmed_to_the_total_keeping_their_ends() {
+        let big = |name: &str| Attachment {
+            name: name.into(),
+            text: Some(format!("start\n{}end", "line\n".repeat(100))),
+            path: None,
+        };
+        let mut attachments = vec![big("A"), big("B"), big("C")];
+        fit(&mut attachments, 300);
+        let used: usize = attachments
+            .iter()
+            .map(|a| a.text.as_ref().unwrap().len())
+            .sum();
+        assert!(used <= 300);
+        assert!(
+            attachments
+                .iter()
+                .all(|a| a.text.as_ref().unwrap().ends_with("end"))
+        );
     }
 }
