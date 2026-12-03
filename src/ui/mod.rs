@@ -6,7 +6,9 @@ mod dialog;
 mod form;
 mod prefill;
 mod state;
+mod text;
 
 pub use context::{Diagnostic, ReportContext, diagnostics_markdown};
 pub use dialog::open;
 pub use prefill::Prefill;
+pub use text::{Lookup, keys};
