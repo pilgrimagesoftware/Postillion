@@ -4,6 +4,7 @@
 
 pub mod body;
 pub mod forge;
+pub mod logs;
 pub mod report;
 pub mod screenshots;
 pub mod scrub;
@@ -11,5 +12,6 @@ pub mod submit;
 pub mod ui;
 
 pub use forge::{ForgeRunner, GhRunner};
+pub use logs::LogSource;
 pub use report::{Attachment, Config, ConfigError, Features, Report};
 pub use submit::{Outcome, submit};

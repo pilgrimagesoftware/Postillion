@@ -3,32 +3,63 @@
 
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
-use crate::report::Report;
+use crate::report::{Attachment, Report};
 use crate::screenshots;
+use crate::ui::{fill, keys, text};
 
-/// The description, the diagnostics under a rule, then each attached log in full.
+/// The description, the diagnostics under a rule, then each attached log in
+/// full. Logs are fenced with four backticks so a line holding three cannot
+/// end the block early.
 pub fn issue_body(report: &Report) -> String {
     let mut body = base_body(report);
     for attachment in &report.attachments {
-        body.push_str(&format!(
-            "\n### {}\n\n```\n{}\n```\n",
-            attachment.name, attachment.text
-        ));
+        match &attachment.text {
+            Some(text) => body.push_str(&format!(
+                "\n### {}\n\n````\n{text}\n````\n",
+                attachment.name
+            )),
+            None => body.push_str(&format!("\n{}\n", unreadable(report, attachment))),
+        }
     }
     body
 }
 
 /// [`issue_body`] with logs named rather than carried. A compose URL that long
-/// is refused by the browser.
+/// is refused by the browser, so the reporter drags the named files in.
 pub fn compose_body(report: &Report) -> String {
     let mut body = base_body(report);
     if !report.attachments.is_empty() {
-        body.push_str("\n### Attached logs\n\n");
+        body.push_str(&format!(
+            "\n### {}\n\n",
+            text(report.lookup, keys::LOGS_HEADING)
+        ));
         for attachment in &report.attachments {
-            body.push_str(&format!("- {}\n", attachment.name));
+            let line = match (&attachment.text, &attachment.path) {
+                (Some(_), Some(path)) => fill(
+                    &text(report.lookup, keys::LOGS_BY_HAND),
+                    &[
+                        ("log", &attachment.name),
+                        ("path", &path.display().to_string()),
+                    ],
+                ),
+                (Some(_), None) => attachment.name.clone(),
+                (None, _) => unreadable(report, attachment),
+            };
+            body.push_str(&format!("- {line}\n"));
         }
     }
     body
+}
+
+fn unreadable(report: &Report, attachment: &Attachment) -> String {
+    let path = attachment.path.as_ref().map_or_else(
+        || text(report.lookup, keys::LOGS_NO_PATH),
+        |path| path.display().to_string(),
+    );
+    fill(
+        &text(report.lookup, keys::LOGS_UNREADABLE),
+        &[("log", &attachment.name), ("path", &path)],
+    )
 }
 
 /// The repository's new-issue page with the title, body and label pre-filled.

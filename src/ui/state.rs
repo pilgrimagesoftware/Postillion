@@ -27,6 +27,8 @@ pub struct ReportState {
     pub screenshots: Vec<PathBuf>,
     /// How many files the last pick left out.
     pub skipped: usize,
+    /// Indexes into the context's logs that are checked, ascending.
+    pub attached: Vec<usize>,
 }
 
 /// Report is available only once both fields carry more than whitespace.

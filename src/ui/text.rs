@@ -62,6 +62,16 @@ pub mod keys {
     pub const FILED_SCREENSHOTS: &str = "report_issue.filed_screenshots";
     /// As [`FILED_SCREENSHOTS`], for an app that cannot show files.
     pub const FILED_SCREENSHOTS_BY_HAND: &str = "report_issue.filed_screenshots_by_hand";
+    /// The issue body's heading above the log files the reporter drags in.
+    pub const LOGS_HEADING: &str = "report_issue.logs.heading";
+    /// A body line naming a scrubbed log copy to drag in. `{log}` is the
+    /// log's name and `{path}` the copy's path.
+    pub const LOGS_BY_HAND: &str = "report_issue.logs.by_hand";
+    /// A body line for a log that could not be read. `{log}` is its name and
+    /// `{path}` where it should have been.
+    pub const LOGS_UNREADABLE: &str = "report_issue.logs.unreadable";
+    /// What `{path}` reads as for a log with no location at all.
+    pub const LOGS_NO_PATH: &str = "report_issue.logs.no_path";
     /// The note when the app cannot show the screenshots and the issue is
     /// being composed in the browser.
     pub const BROWSER_SCREENSHOTS_BY_HAND: &str = "report_issue.browser_screenshots_by_hand";
@@ -104,6 +114,10 @@ fn default(key: &str) -> &str {
         keys::FILED_SCREENSHOTS_BY_HAND => {
             "Filed {issue}. Attach your screenshots to it on the issue page."
         }
+        keys::LOGS_HEADING => "Attached logs",
+        keys::LOGS_BY_HAND => "{log}: attach {path}",
+        keys::LOGS_UNREADABLE => "{log} could not be read ({path}).",
+        keys::LOGS_NO_PATH => "no log location",
         keys::BROWSER_SCREENSHOTS_BY_HAND => {
             "Attach your screenshots to the issue in your browser."
         }
@@ -217,6 +231,10 @@ mod tests {
             keys::BROWSER_SCREENSHOTS_BY_HAND,
             keys::CANCEL,
             keys::REPORT,
+            keys::LOGS_HEADING,
+            keys::LOGS_BY_HAND,
+            keys::LOGS_UNREADABLE,
+            keys::LOGS_NO_PATH,
             keys::REPORTING,
             keys::ROUTE_CHECKING,
             keys::ROUTE_GH,

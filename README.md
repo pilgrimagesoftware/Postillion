@@ -23,6 +23,7 @@ let context = ReportContext {
     diagnostics: vec![Diagnostic { label: "Version".into(), value: "0.15.0".into() }],
     label: Some("bug".into()),
     kinds: vec![], // or Kind values, below
+    logs: vec![],  // or LogSource values, below
     gh_path: || login_shell_path().to_string(),
     reveal: None, // or Some(show_in_file_manager) for screenshots
     lookup: None, // or Some(app_text) to localize; see below
@@ -32,6 +33,8 @@ cx.defer(move |cx| ui::open(cx, context, None));
 ```
 
 Kinds: put two or more `postillion::ui::Kind` values in `ReportContext::kinds` (for example a bug and a feature request) and the dialog shows a chooser. Each kind carries its own name, GitHub `label` (falling back to `ReportContext::label`) and field placeholders. Switching kind keeps what was typed.
+
+Logs: list `postillion::LogSource { name, copy_name, path }` values in `ReportContext::logs` and the dialog shows a checkbox for each, all unchecked. A `Kind` with `no_logs` hides them (a feature request has nothing for a log to explain). A checked log's last 200 lines (at most 24 KiB) are read off the UI thread, scrubbed and fenced in the issue body; one that can't be read is named as unreadable. The browser fallback can't carry that much in a URL, so it writes scrubbed copies under the temp directory (`postillion-log-copies`, cleared at the next report), names the copies, and calls `ReportContext::reveal` on them. It never names the log file itself. Turn the feature off with `Features::logs`.
 
 Screenshots: GitHub has no upload API, so the dialog lets the reporter pick up to 5 images (png, jpg, jpeg, gif), the body names them by file name only, and after filing the dialog opens the issue's page and calls `ReportContext::reveal` on each file so it is one drag away. Without a `reveal`, the toast tells the reporter to attach them by hand. Files are never read. Headless callers set `Report::screenshots` and `Report::lookup`.
 
@@ -61,6 +64,10 @@ Text: every string in the dialog is looked up through `ReportContext::lookup`, a
 | `report_issue.screenshots.skipped`   | {count} file(s) skipped: not an image, or too many.          | `{count}`    |
 | `report_issue.filed_screenshots`     | Filed {issue}. Drag your screenshots from the file manager onto the issue page. | `{issue}` |
 | `report_issue.filed_screenshots_by_hand` | Filed {issue}. Attach your screenshots to it on the issue page. | `{issue}` |
+| `report_issue.logs.heading`          | Attached logs                                                |              |
+| `report_issue.logs.by_hand`          | {log}: attach {path}                                         | `{log}`, `{path}` |
+| `report_issue.logs.unreadable`       | {log} could not be read ({path}).                            | `{log}`, `{path}` |
+| `report_issue.logs.no_path`          | no log location                                              |              |
 | `report_issue.browser_screenshots_by_hand` | Attach your screenshots to the issue in your browser.   |              |
 | `report_issue.failed`                | The GitHub CLI couldn't file it ({reason}).                  | `{reason}`   |
 
