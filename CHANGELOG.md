@@ -1,3 +1,44 @@
+
+## 1.0.0 - 2026-12-03
+
+### <!-- 0 -->🚀 Features
+- Look up dialog text through a host hook
+- Document every text key and fill templates in one pass **[BREAKING]**
+- Offer several issue kinds with their own label and hints
+- Apply the first kind's hints from the start **[BREAKING]**
+- Name screenshots in the report and reveal them after filing **[BREAKING]**
+- Attach logs chosen in the dialog **[BREAKING]**
+
+
+### <!-- 1 -->🐛 Bug Fixes
+- Borrow the kind when resolving placeholders
+- Filter headless screenshots, report reveal failures, harden names
+- Word the browser hand-off note for logs as well as screenshots
+- Size the log fence to the log and keep log paths out of the body **[BREAKING]**
+- Read bounded tails of regular files and keep real paths out
+- Write scrubbed copies privately, off the UI thread, browser path only **[BREAKING]**
+- Open logs without blocking and read an empty tail as unreadable
+- Keep the issue body and compose URL within their limits
+
+
+### <!-- 10 -->💼 Other
+- Update gpui-kit to 0.12.0
+
+
+### <!-- 3 -->📚 Documentation
+- Match the README's ellipsis and diagnostics separators to the code
+- Document kinds beside the text key table
+- List the browser screenshots key in the README
+
+
+### <!-- 6 -->🧪 Testing
+- Cover every key's default, reveal_all and https_url
+
+
+### <!-- 7 -->⚙️ Miscellaneous Tasks
+- Merge master into develop after v0.1.1
+
+
 ## 0.1.1 - 2026-12-02
 
 ### Docs

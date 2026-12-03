@@ -1,6 +1,6 @@
 [package]
 name = "postillion"
-version = "0.1.1"
+version = "1.0.0"
 edition = "2024"
 description = "Shared report-an-issue logic and dialog for Pilgrimage Software GPUI apps"
 license = "MIT"
