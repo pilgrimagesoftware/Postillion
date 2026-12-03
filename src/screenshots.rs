@@ -7,6 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::scrub::scrub;
 use crate::ui::{Lookup, keys, text};
 
 /// How many screenshots a report can name. The cap keeps an accidental
@@ -16,8 +17,14 @@ pub const MAX_SCREENSHOTS: usize = 5;
 /// The image types a report keeps, lowercased: the ones GitHub renders inline.
 pub const EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif"];
 
-/// Appends the image files among `picked` to `chosen`, up to
-/// [`MAX_SCREENSHOTS`], and returns how many were skipped: not an image, or
+/// Whether `path` can be named: an image type GitHub renders, with a file
+/// name to show.
+pub fn accepts(path: &Path) -> bool {
+    path.file_name().is_some() && is_image(path)
+}
+
+/// Appends the files among `picked` that [`accepts`] to `chosen`, up to
+/// [`MAX_SCREENSHOTS`], and returns how many were skipped: not acceptable, or
 /// past the cap. A file already chosen is neither added twice nor counted as
 /// skipped, since picking it again changed nothing.
 pub fn add(chosen: &mut Vec<PathBuf>, picked: impl IntoIterator<Item = PathBuf>) -> usize {
@@ -26,13 +33,22 @@ pub fn add(chosen: &mut Vec<PathBuf>, picked: impl IntoIterator<Item = PathBuf>)
         if chosen.contains(&path) {
             continue;
         }
-        if is_image(&path) && chosen.len() < MAX_SCREENSHOTS {
+        if accepts(&path) && chosen.len() < MAX_SCREENSHOTS {
             chosen.push(path);
         } else {
             skipped += 1;
         }
     }
     skipped
+}
+
+/// `paths` as [`add`] would have kept them: acceptable, without repeats, and
+/// no more than [`MAX_SCREENSHOTS`]. What a headless caller's list goes
+/// through before a report names it.
+pub fn filter(paths: &[PathBuf]) -> Vec<PathBuf> {
+    let mut kept = Vec::new();
+    add(&mut kept, paths.iter().cloned());
+    kept
 }
 
 fn is_image(path: &Path) -> bool {
@@ -42,24 +58,36 @@ fn is_image(path: &Path) -> bool {
 }
 
 /// What the dialog and the body show for `path`: its file name, not the full
-/// path, which would name the user's home directory.
+/// path, which would name the user's home directory. Empty when the path has
+/// no file name.
 pub fn file_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// A file name made safe for a markdown code span in a public issue: control
+/// characters and backticks removed, then scrubbed like any other text.
+fn display_name(path: &Path) -> String {
+    let name: String = file_name(path)
+        .chars()
+        .filter(|c| !c.is_control() && *c != '`')
+        .collect();
+    scrub(&name, None)
 }
 
 /// The body's screenshots section: a heading, a line saying the reporter adds
-/// them, and each file's name. Empty when there are none.
+/// them, and each file's name. Empty when there is nothing to name.
 pub fn body_section(screenshots: &[PathBuf], lookup: Option<Lookup>) -> String {
-    if screenshots.is_empty() {
-        return String::new();
-    }
     let names: String = screenshots
         .iter()
-        .map(|path| format!("- `{}`\n", file_name(path)))
+        .map(|path| display_name(path))
+        .filter(|name| !name.is_empty())
+        .map(|name| format!("- `{name}`\n"))
         .collect();
+    if names.is_empty() {
+        return String::new();
+    }
     format!(
         "\n### {}\n\n{}\n\n{names}",
         text(lookup, keys::SCREENSHOTS_HEADING),
@@ -112,5 +140,41 @@ mod tests {
     #[test]
     fn no_screenshots_no_section() {
         assert_eq!(body_section(&[], None), "");
+    }
+
+    #[test]
+    fn a_file_without_an_extension_or_a_name_is_not_accepted() {
+        assert!(!accepts(Path::new("/a/shot")));
+        assert!(!accepts(Path::new("/")));
+    }
+
+    #[test]
+    fn filter_dedupes_and_caps() {
+        let mut many = paths(&["/a/x.png", "/a/x.png", "/a/run.exe"]);
+        many.extend((0..9).map(|n| PathBuf::from(format!("/b/{n}.jpg"))));
+        let kept = filter(&many);
+        assert_eq!(kept.len(), MAX_SCREENSHOTS);
+        assert_eq!(kept[0], PathBuf::from("/a/x.png"));
+        assert!(!kept.iter().any(|path| path.ends_with("run.exe")));
+    }
+
+    #[test]
+    fn a_backtick_or_newline_in_a_name_cannot_break_the_code_span() {
+        let section = body_section(&paths(&["/a/we`ird\nname.png"]), None);
+        assert!(section.contains("- `weirdname.png`"));
+    }
+
+    #[test]
+    fn a_path_without_a_file_name_is_left_out() {
+        assert_eq!(body_section(&paths(&["/"]), None), "");
+    }
+
+    #[test]
+    fn headings_come_from_the_lookup() {
+        fn german(key: &str) -> Option<String> {
+            (key == keys::SCREENSHOTS_HEADING).then(|| "Bildschirmfotos".to_string())
+        }
+        let section = body_section(&paths(&["/a/x.png"]), Some(german));
+        assert!(section.contains("### Bildschirmfotos"));
     }
 }
