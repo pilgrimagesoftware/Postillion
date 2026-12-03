@@ -328,3 +328,63 @@ fn a_log_with_a_long_backtick_run_cannot_end_its_block() {
     let body = forge.filed.borrow()[0].1.clone();
     assert!(body.contains("``````\n`````\nboom\n``````"));
 }
+
+fn long_report(description: usize, log_bytes: usize, logs: usize) -> Report {
+    let log = |n: usize| Attachment {
+        name: format!("log {n}"),
+        text: Some(format!("{}\n", "line of log text".repeat(1000)).repeat(log_bytes / 17_000)),
+        path: None,
+    };
+    Report {
+        description: "d".repeat(description),
+        attachments: (0..logs).map(log).collect(),
+        ..report()
+    }
+}
+
+#[test]
+fn a_long_description_is_cut_with_a_note_and_the_body_stays_in_budget() {
+    let forge = FakeForge::new(true, Ok("https://github.com/o/r/issues/1".to_string()));
+    let report = long_report(100_000, 24_000, 3);
+    submit(
+        &config(Features::default()),
+        &report,
+        &forge,
+        |_| false,
+        None,
+    );
+    let body = forge.filed.borrow()[0].1.clone();
+    assert!(body.contains("[Truncated: too long for an issue.]"));
+    assert!(body.chars().count() <= 65_536);
+}
+
+#[test]
+fn the_compose_url_stays_short_however_long_the_report() {
+    let forge = FakeForge::new(false, Err(String::new()));
+    let opened = RefCell::new(String::new());
+    let report = long_report(100_000, 0, 0);
+    submit(
+        &config(Features::default()),
+        &report,
+        &forge,
+        |url| {
+            *opened.borrow_mut() = url.to_string();
+            true
+        },
+        None,
+    );
+    assert!(opened.borrow().len() < 8_500, "{}", opened.borrow().len());
+}
+
+#[test]
+fn a_short_report_is_not_cut() {
+    let forge = FakeForge::new(true, Ok("https://github.com/o/r/issues/1".to_string()));
+    submit(
+        &config(Features::default()),
+        &report(),
+        &forge,
+        |_| false,
+        None,
+    );
+    assert!(!forge.filed.borrow()[0].1.contains("Truncated"));
+}

@@ -25,7 +25,7 @@ let context = ReportContext {
     kinds: vec![], // or Kind values, below
     logs: vec![],  // or LogSource values, below
     gh_path: || login_shell_path().to_string(),
-    reveal: None, // or Some(show_in_file_manager) for screenshots
+    reveal: None, // or Some(show_in_file_manager) for screenshots and log copies
     lookup: None, // or Some(app_text) to localize; see below
 };
 cx.defer(move |cx| ui::open(cx, context, None));
@@ -34,7 +34,7 @@ cx.defer(move |cx| ui::open(cx, context, None));
 
 Kinds: put two or more `postillion::ui::Kind` values in `ReportContext::kinds` (for example a bug and a feature request) and the dialog shows a chooser. Each kind carries its own name, GitHub `label` (falling back to `ReportContext::label`) and field placeholders. Switching kind keeps what was typed.
 
-Logs: list `postillion::LogSource { name, copy_name, path }` values in `ReportContext::logs` and the dialog shows a checkbox for each, all unchecked. A `Kind` with `no_logs` hides them (a feature request has nothing for a log to explain). A checked log's last 200 lines (at most 24 KiB) are read off the UI thread, scrubbed and fenced in the issue body; one that can't be read is named as unreadable. The browser fallback can't carry that much in a URL, so on that path only it writes scrubbed copies to a new private folder in the temp directory (mode 0700, files 0600, unpredictable name; the next report removes the previous one), names the copies, and calls `ReportContext::reveal` on them. A filed report leaves nothing in the temp directory. The log file's own path never reaches the issue: `logs::read` returns attachments without it. Reads are limited to regular files, 24 KiB per log and 48 KiB across logs. Turn the feature off with `Features::logs`.
+Logs: list `postillion::LogSource { name, copy_name, path }` values in `ReportContext::logs` and the dialog shows a checkbox for each, all unchecked. A `Kind` with `no_logs` hides them (a feature request has nothing for a log to explain). A checked log's last 200 lines (at most 24 KiB) are read off the UI thread, scrubbed and fenced in the issue body; one that can't be read is named as unreadable. The browser fallback can't carry that much in a URL, so on that path only it writes scrubbed copies to a new private folder in the temp directory (mode 0700, files 0600, unpredictable name; the next report removes the previous one), names the copies, and calls `ReportContext::reveal` on them. A filed report leaves nothing in the temp directory. The log file's own path never reaches the issue: `logs::read` returns attachments without it. Reads are limited to regular files, 24 KiB per log and 48 KiB across logs, and the issue body is kept under 60,000 characters by trimming the logs first and cutting a description over 20,000 characters (diagnostics 10,000) with a note; the browser compose URL is cut further to stay near 7,500 encoded characters. Turn the feature off with `Features::logs`.
 
 Screenshots: GitHub has no upload API, so the dialog lets the reporter pick up to 5 images (png, jpg, jpeg, gif), the body names them by file name only, and after filing the dialog opens the issue's page and calls `ReportContext::reveal` on each file so it is one drag away. Without a `reveal`, the toast tells the reporter to attach them by hand. Files are never read. Headless callers set `Report::screenshots` and `Report::lookup`.
 
@@ -68,6 +68,7 @@ Text: every string in the dialog is looked up through `ReportContext::lookup`, a
 | `report_issue.logs.by_hand`          | {log}: attach {path}                                         | `{log}`, `{path}` |
 | `report_issue.logs.unreadable`       | {log} could not be read.                                     | `{log}`      |
 | `report_issue.browser_files_by_hand` | Attach your screenshots and logs to the issue in your browser.   |              |
+| `report_issue.truncated`            | [Truncated: too long for an issue.]                          |              |
 | `report_issue.failed`                | The GitHub CLI couldn't file it ({reason}).                  | `{reason}`   |
 
 Headless submission, without the dialog:

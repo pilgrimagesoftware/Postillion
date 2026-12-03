@@ -13,7 +13,8 @@ pub struct Attachment {
     /// The log's tail, or `None` when it could not be read: it may simply not
     /// have been written yet, and the report says so.
     pub text: Option<String>,
-    /// Where the log (or, for the browser fallback, its scrubbed copy) lives.
+    /// The path of a scrubbed copy only; never the source log. `logs::read`
+    /// leaves it `None` and `logs::write_copies` fills it in.
     pub path: Option<PathBuf>,
 }
 
