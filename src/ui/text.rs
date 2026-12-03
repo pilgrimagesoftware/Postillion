@@ -72,9 +72,9 @@ pub mod keys {
     pub const LOGS_UNREADABLE: &str = "report_issue.logs.unreadable";
     /// What `{path}` reads as for a log with no location at all.
     pub const LOGS_NO_PATH: &str = "report_issue.logs.no_path";
-    /// The note when the app cannot show the screenshots and the issue is
+    /// The note when the app cannot show the screenshots or log copies and the issue is
     /// being composed in the browser.
-    pub const BROWSER_SCREENSHOTS_BY_HAND: &str = "report_issue.browser_screenshots_by_hand";
+    pub const BROWSER_FILES_BY_HAND: &str = "report_issue.browser_files_by_hand";
     /// The error toast's body when `gh` failed and there is no browser
     /// fallback. `{reason}` is why `gh` failed.
     pub const FAILED: &str = "report_issue.failed";
@@ -118,8 +118,8 @@ fn default(key: &str) -> &str {
         keys::LOGS_BY_HAND => "{log}: attach {path}",
         keys::LOGS_UNREADABLE => "{log} could not be read ({path}).",
         keys::LOGS_NO_PATH => "no log location",
-        keys::BROWSER_SCREENSHOTS_BY_HAND => {
-            "Attach your screenshots to the issue in your browser."
+        keys::BROWSER_FILES_BY_HAND => {
+            "Attach your screenshots and logs to the issue in your browser."
         }
         keys::FAILED => "The GitHub CLI couldn't file it ({reason}).",
         other => other,
@@ -228,7 +228,7 @@ mod tests {
             keys::SUBJECT_PLACEHOLDER,
             keys::DESCRIPTION_LABEL,
             keys::DESCRIPTION_PLACEHOLDER,
-            keys::BROWSER_SCREENSHOTS_BY_HAND,
+            keys::BROWSER_FILES_BY_HAND,
             keys::CANCEL,
             keys::REPORT,
             keys::LOGS_HEADING,

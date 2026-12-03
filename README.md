@@ -68,7 +68,7 @@ Text: every string in the dialog is looked up through `ReportContext::lookup`, a
 | `report_issue.logs.by_hand`          | {log}: attach {path}                                         | `{log}`, `{path}` |
 | `report_issue.logs.unreadable`       | {log} could not be read ({path}).                            | `{log}`, `{path}` |
 | `report_issue.logs.no_path`          | no log location                                              |              |
-| `report_issue.browser_screenshots_by_hand` | Attach your screenshots to the issue in your browser.   |              |
+| `report_issue.browser_files_by_hand` | Attach your screenshots and logs to the issue in your browser.   |              |
 | `report_issue.failed`                | The GitHub CLI couldn't file it ({reason}).                  | `{reason}`   |
 
 Headless submission, without the dialog:

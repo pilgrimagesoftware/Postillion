@@ -334,7 +334,7 @@ impl Form {
                 let shown = reveal_all(&self.context, &browser_report, true);
                 window.close_dialog(cx);
                 if !shown {
-                    let note = text(self.context.lookup, keys::BROWSER_SCREENSHOTS_BY_HAND);
+                    let note = text(self.context.lookup, keys::BROWSER_FILES_BY_HAND);
                     let title = text(self.context.lookup, keys::TITLE);
                     window.push_notification(Notification::info(note).title(title), cx);
                 }
@@ -446,10 +446,7 @@ fn filed_notification(
             cx.open_url(url);
             let mut message = fill(&text(lookup, keys::FALLBACK), &[("reason", &reason)]);
             if !reveal_all(context, fallback, true) {
-                message = format!(
-                    "{message} {}",
-                    text(lookup, keys::BROWSER_SCREENSHOTS_BY_HAND)
-                );
+                message = format!("{message} {}", text(lookup, keys::BROWSER_FILES_BY_HAND));
             }
             Notification::warning(message).title(title)
         }
