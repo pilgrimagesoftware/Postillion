@@ -400,3 +400,12 @@ fn filed_body_applies_the_configs_scrub_rules() {
 
     assert!(forge.filed.borrow()[0].1.contains("It <gone>."));
 }
+
+#[test]
+fn a_cut_compose_url_hands_back_the_full_text() {
+    let mut long = report();
+    long.description = "word ".repeat(5_000);
+    let full = postillion::body::compose_overflow(&long).expect("too long for a URL");
+    assert!(full.contains(&long.description));
+    assert_eq!(postillion::body::compose_overflow(&report()), None);
+}

@@ -34,6 +34,10 @@ pub struct ReportContext {
     /// could. `None` when the app has no way to; screenshots are then named
     /// in the issue and the reporter attaches them by hand.
     pub reveal: Option<fn(&Path) -> bool>,
+    /// Opens a URL in the browser, returning whether it could; the dialog
+    /// stays open when it couldn't. `None` uses gpui's opener, which can't
+    /// report failure.
+    pub open_url: Option<fn(&str) -> bool>,
 }
 
 /// The diagnostics as the markdown appended to an issue body.
@@ -93,6 +97,7 @@ mod tests {
             gh_path: String::new,
             lookup: None,
             reveal: None,
+            open_url: None,
         }
     }
 

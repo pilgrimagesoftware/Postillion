@@ -1,21 +1,14 @@
 //! The dialog's fields, diagnostics and buttons, and the Report action.
 
-use std::path::{Path, PathBuf};
-
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
-use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Selectable as _, WindowExt as _};
 use gpui_kit::*;
 
 use super::context::ReportContext;
 use super::state::{ReportState, Route, fields_filled};
 use super::text::{fill, keys, text};
-use crate::body::{compose_url, issue_body};
-use crate::forge::{ForgeRunner, GhRunner};
-use crate::logs::{self, LogSource};
-use crate::report::{Attachment, Report};
 use crate::screenshots;
 
 #[derive(Clone)]
@@ -31,8 +24,9 @@ impl Form {
         let theme = cx.theme().clone();
         let state = self.state.read(cx);
         let (route, sending, kind) = (state.route, state.sending, state.kind);
+        // Not while checking: Report must not guess the browser before gh answers.
         let enabled = !sending
-            && route != Route::Unavailable
+            && matches!(route, Route::Gh | Route::Browser)
             && fields_filled(
                 &self.subject.read(cx).value(),
                 &self.description.read(cx).value(),
@@ -68,6 +62,11 @@ impl Form {
         if self.context.config.features.diagnostics {
             column = column.child(self.diagnostics_box(cx));
         }
+        let logs_by_hand =
+            route == Route::Browser && self.context.offers_logs(kind) && !state.attached.is_empty();
+        if logs_by_hand {
+            column = column.child(self.hint(keys::ROUTE_BROWSER_LOGS, cx));
+        }
         column
             .child(
                 div()
@@ -78,6 +77,14 @@ impl Form {
             )
             .child(self.buttons(enabled, sending))
             .into_any_element()
+    }
+
+    /// A muted line of the dialog's text for `key`.
+    fn hint(&self, key: &str, cx: &App) -> Div {
+        div()
+            .text_xs()
+            .text_color(cx.theme().muted_foreground)
+            .child(text(self.context.lookup, key))
     }
 
     /// One button per kind, the chosen one highlighted. Choosing swaps the
@@ -127,7 +134,12 @@ impl Form {
                     window.refresh();
                 })
         });
-        div().flex().flex_col().gap_1().children(boxes)
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .children(boxes)
+            .child(self.hint(keys::LOGS_HINT, cx))
     }
 
     /// The chosen screenshots with a remove button each, the add button, and
@@ -164,6 +176,7 @@ impl Form {
             );
         }
         let form = self.clone();
+        column = column.child(self.hint(keys::SCREENSHOTS_HINT, cx));
         column.child(
             Button::new("report-issue-screenshots-add")
                 .label(text(lookup, keys::SCREENSHOTS_ADD))
@@ -212,7 +225,7 @@ impl Form {
             div()
                 .text_xs()
                 .text_color(theme.muted_foreground)
-                .child(format!("{} {}", diagnostic.label, diagnostic.value))
+                .child(format!("{}: {}", diagnostic.label, diagnostic.value))
         });
         div()
             .flex()
@@ -234,6 +247,8 @@ impl Form {
                 Button::new("report-issue-cancel")
                     .label(text(lookup, keys::CANCEL))
                     .ghost()
+                    // The filing can't be cancelled, so neither can the dialog.
+                    .disabled(sending)
                     .on_click(|_, window, cx| window.close_dialog(cx)),
             )
             .child(
@@ -254,334 +269,7 @@ impl Form {
                     }),
             )
     }
-
-    /// Files through `gh` when it is ready, otherwise opens the browser. A
-    /// `gh` failure opens the browser too, with a notification saying why.
-    fn report(&self, window: &mut Window, cx: &mut App) {
-        let subject = self.subject.read(cx).value().to_string();
-        let description = self.description.read(cx).value().to_string();
-        let state = self.state.read(cx);
-        let route = state.route;
-        if !fields_filled(&subject, &description) || state.sending || route == Route::Unavailable {
-            return;
-        }
-        let kind = state.kind;
-        let draft = Draft {
-            subject,
-            description,
-            kind,
-            screenshots: state.screenshots.clone(),
-        };
-        let sources: Vec<LogSource> = if self.context.offers_logs(kind) {
-            let attached = state.attached.clone();
-            attached
-                .into_iter()
-                .filter_map(|index| self.context.logs.get(index).cloned())
-                .collect()
-        } else {
-            Vec::new()
-        };
-        self.state.update(cx, |state, cx| {
-            state.sending = true;
-            cx.notify();
-        });
-        window.refresh();
-        let home = home_dir();
-        let names: Vec<String> = sources
-            .iter()
-            .map(|source| source.copy_name.clone())
-            .collect();
-        let rules = self.context.config.scrub_rules.clone();
-        let read =
-            cx.background_spawn(async move { logs::read_all(&sources, home.as_deref(), &rules) });
-        let form = self.clone();
-        let handle = window.window_handle();
-        cx.spawn(async move |cx| {
-            let attachments = read.await.into_iter().zip(names).collect();
-            let _ = handle.update(cx, |_, window, cx| {
-                form.deliver(draft, attachments, window, cx)
-            });
-        })
-        .detach();
-    }
-
-    /// Files through `gh` when it is ready, otherwise opens the browser. The
-    /// compose page names scrubbed copies of the logs, never the logs
-    /// themselves, so a `gh` failure that falls back to it publishes nothing
-    /// unscrubbed.
-    fn deliver(
-        &self, draft: Draft, logs: Vec<(Attachment, String)>, window: &mut Window, cx: &mut App,
-    ) {
-        let route = self.state.read(cx).route;
-        let (attachments, names): (Vec<_>, Vec<_>) = logs.into_iter().unzip();
-        match route {
-            Route::Unavailable => {
-                self.state.update(cx, |state, cx| {
-                    state.sending = false;
-                    cx.notify();
-                });
-                window.refresh();
-            }
-            Route::Gh => self.file_with_gh(draft, (attachments, names), window, cx),
-            Route::Checking | Route::Browser => {
-                self.open_in_browser(draft, (attachments, names), window, cx)
-            }
-        }
-    }
-
-    /// Writes scrubbed log copies off the UI thread, then opens the compose
-    /// page naming them and shows them in the file manager.
-    fn open_in_browser(
-        &self, draft: Draft, (attachments, names): (Vec<Attachment>, Vec<String>),
-        window: &mut Window, cx: &mut App,
-    ) {
-        let copies = cx.background_spawn(async move { copies_of(&attachments, &names) });
-        let form = self.clone();
-        let handle = window.window_handle();
-        cx.spawn(async move |cx| {
-            let copies = copies.await;
-            let _ = handle.update(cx, |_, window, cx| {
-                let handoff = Handoff::new(&draft, &copies);
-                let report = form.prepared_report(&draft, copies);
-                cx.open_url(&compose_url(&form.context.config.repo, &report));
-                let shown = reveal_all(&form.context, &handoff.files(true));
-                window.close_dialog(cx);
-                if !shown {
-                    let note = text(form.context.lookup, keys::BROWSER_FILES_BY_HAND);
-                    let title = text(form.context.lookup, keys::TITLE);
-                    window.push_notification(Notification::info(note).title(title), cx);
-                }
-            });
-        })
-        .detach();
-    }
-
-    /// The draft as a report, scrubbed and filtered by the app's features, so
-    /// nothing reaches GitHub unscrubbed.
-    fn prepared_report(&self, draft: &Draft, attachments: Vec<Attachment>) -> Report {
-        let mut report =
-            self.context
-                .report(draft.subject.clone(), draft.description.clone(), draft.kind);
-        report.screenshots = draft.screenshots.clone();
-        report.attachments = attachments;
-        report.prepared(&self.context.config.features, home_dir().as_deref())
-    }
-
-    /// Files through `gh` off the UI thread. When that fails and the browser
-    /// fallback is on, the same task writes the log copies the compose page
-    /// will name; a filed report leaves no copies behind.
-    fn file_with_gh(
-        &self, draft: Draft, (attachments, names): (Vec<Attachment>, Vec<String>),
-        window: &mut Window, cx: &mut App,
-    ) {
-        let report = self.prepared_report(&draft, attachments.clone());
-        let path = (self.context.gh_path)();
-        let repo = self.context.config.repo.clone();
-        let (title, body, label) = (
-            report.title.clone(),
-            issue_body(&report),
-            report.label.clone(),
-        );
-        let fallback = self.context.config.features.browser_fallback;
-        let filed = cx.background_spawn(async move {
-            let filed = GhRunner::new(path).create_issue(&repo, &title, &body, label.as_deref());
-            let copies = if filed.is_err() && fallback {
-                copies_of(&attachments, &names)
-            } else {
-                Vec::new()
-            };
-            (filed, copies)
-        });
-        let form = self.clone();
-        let handle = window.window_handle();
-        cx.spawn(async move |cx| {
-            let (filed, copies) = filed.await;
-            let _ = handle.update(cx, |_, window, cx| {
-                window.close_dialog(cx);
-                let handoff = Handoff::new(&draft, &copies);
-                let url = compose_url(
-                    &form.context.config.repo,
-                    &form.prepared_report(&draft, copies),
-                );
-                let notification = filed_notification(filed, &url, (&form.context, &handoff), cx);
-                window.push_notification(notification, cx);
-            });
-        })
-        .detach();
-    }
 }
 
 /// The dialog's line saying how Report will file, for tests and accessibility.
 const ROUTE_LINE: &str = "report-issue-route";
-
-/// Writes scrubbed copies of the logs; empty when there are none to write.
-fn copies_of(attachments: &[Attachment], names: &[String]) -> Vec<Attachment> {
-    if attachments.is_empty() {
-        Vec::new()
-    } else {
-        logs::write_copies(attachments, names)
-    }
-}
-
-/// The files a report hands the reporter to drag in, by their real paths: the
-/// chosen screenshots, and the scrubbed log copies. These are not the
-/// display-scrubbed paths a body shows, which a reveal could not open.
-struct Handoff {
-    screenshots: Vec<PathBuf>,
-    copies: Vec<PathBuf>,
-}
-
-impl Handoff {
-    fn new(draft: &Draft, copies: &[Attachment]) -> Self {
-        Self {
-            screenshots: screenshots::filter(&draft.screenshots),
-            copies: copies.iter().filter_map(|copy| copy.path.clone()).collect(),
-        }
-    }
-
-    /// The screenshots, and with `with_logs` the log copies too.
-    fn files(&self, with_logs: bool) -> Vec<&Path> {
-        let copies = self.copies.iter().filter(|_| with_logs);
-        self.screenshots
-            .iter()
-            .chain(copies)
-            .map(PathBuf::as_path)
-            .collect()
-    }
-}
-
-/// Shows `files` in the file manager. Whether every one was shown: false when
-/// the app has no way to, or any reveal failed; true when there was nothing to
-/// show.
-fn reveal_all(context: &ReportContext, files: &[&Path]) -> bool {
-    if files.is_empty() {
-        return true;
-    }
-    let Some(reveal) = context.reveal else {
-        return false;
-    };
-    // Every file is revealed even after one fails.
-    let shown: Vec<bool> = files.iter().map(|path| reveal(path)).collect();
-    shown.iter().all(|&ok| ok)
-}
-
-/// `issue` when it is an https URL, which is all `gh` should print.
-fn https_url(issue: &str) -> Option<&str> {
-    issue.starts_with("https://").then_some(issue)
-}
-
-fn filed_notification(
-    filed: Result<String, String>, url: &str, (context, handoff): (&ReportContext, &Handoff),
-    cx: &mut App,
-) -> Notification {
-    let lookup = context.lookup;
-    let title = text(lookup, keys::TITLE);
-    match filed {
-        Ok(issue) => {
-            let mut key = keys::FILED;
-            if !handoff.screenshots.is_empty() {
-                if let Some(page) = https_url(&issue) {
-                    cx.open_url(page);
-                }
-                key = if reveal_all(context, &handoff.files(false)) {
-                    keys::FILED_SCREENSHOTS
-                } else {
-                    keys::FILED_SCREENSHOTS_BY_HAND
-                };
-            }
-            Notification::success(fill(&text(lookup, key), &[("issue", &issue)]))
-                .title(text(lookup, keys::FILED_TITLE))
-        }
-        Err(reason) if context.config.features.browser_fallback => {
-            cx.open_url(url);
-            let mut message = fill(&text(lookup, keys::FALLBACK), &[("reason", &reason)]);
-            if !reveal_all(context, &handoff.files(true)) {
-                message = format!("{message} {}", text(lookup, keys::BROWSER_FILES_BY_HAND));
-            }
-            Notification::warning(message).title(title)
-        }
-        Err(reason) => {
-            Notification::error(fill(&text(lookup, keys::FAILED), &[("reason", &reason)]))
-                .title(title)
-        }
-    }
-}
-
-fn home_dir() -> Option<String> {
-    std::env::var("HOME").ok().filter(|home| !home.is_empty())
-}
-
-/// What the reporter typed and chose, before the logs are read.
-struct Draft {
-    subject: String,
-    description: String,
-    kind: usize,
-    screenshots: Vec<PathBuf>,
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    use std::path::Path;
-
-    use super::{ReportContext, https_url, reveal_all};
-    use crate::report::Config;
-
-    static REVEALED: AtomicUsize = AtomicUsize::new(0);
-
-    fn reveal_all_ok(_: &Path) -> bool {
-        REVEALED.fetch_add(1, Ordering::SeqCst);
-        true
-    }
-
-    fn reveal_one_fails(path: &Path) -> bool {
-        REVEALED.fetch_add(1, Ordering::SeqCst);
-        !path.ends_with("bad.png")
-    }
-
-    fn context(reveal: Option<fn(&Path) -> bool>) -> ReportContext {
-        ReportContext {
-            config: Config::new("o/r").unwrap(),
-            diagnostics: vec![],
-            label: None,
-            kinds: vec![],
-            logs: vec![],
-            gh_path: String::new,
-            lookup: None,
-            reveal,
-        }
-    }
-
-    #[test]
-    fn reveal_all_reports_success_and_shows_every_file() {
-        REVEALED.store(0, Ordering::SeqCst);
-        let files = [Path::new("/a/one.png"), Path::new("/a/two.png")];
-        assert!(reveal_all(&context(Some(reveal_all_ok)), &files));
-        assert_eq!(REVEALED.load(Ordering::SeqCst), 2);
-    }
-
-    #[test]
-    fn one_failed_reveal_fails_the_set_but_the_rest_are_still_shown() {
-        REVEALED.store(0, Ordering::SeqCst);
-        let files = [Path::new("/a/bad.png"), Path::new("/a/good.png")];
-        assert!(!reveal_all(&context(Some(reveal_one_fails)), &files));
-        assert_eq!(REVEALED.load(Ordering::SeqCst), 2);
-    }
-
-    #[test]
-    fn no_hook_cannot_show_files_but_nothing_to_show_is_fine() {
-        assert!(!reveal_all(&context(None), &[Path::new("/a/one.png")]));
-        assert!(reveal_all(&context(None), &[]));
-    }
-
-    #[test]
-    fn only_https_issue_urls_are_opened() {
-        assert_eq!(
-            https_url("https://github.com/o/r/issues/1"),
-            Some("https://github.com/o/r/issues/1")
-        );
-        assert_eq!(https_url("file:///etc/passwd"), None);
-        assert_eq!(https_url("javascript:alert(1)"), None);
-    }
-}
