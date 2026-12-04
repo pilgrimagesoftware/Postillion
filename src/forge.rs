@@ -43,23 +43,28 @@ impl ForgeRunner for GhRunner {
             .is_ok_and(|status| status.success())
     }
 
-    /// Only users with triage access may label an issue, so a filing `gh`
-    /// refuses is tried once more without the label.
+    /// When `gh` exits 1 blaming the label, the issue is filed once more
+    /// without it. Any other failure may have created the issue, so it is
+    /// not retried. GitHub can also drop a label silently, which succeeds.
     fn create_issue(
         &self, repo: &str, title: &str, body: &str, label: Option<&str>,
     ) -> Result<String, String> {
         match self.file(repo, title, body, label) {
-            Err(Failure::Refused(_)) if label.is_some() => self.file(repo, title, body, None),
-            result => result,
+            Ok(url) => Ok(url),
+            Err(Failure::Label(first)) if label.is_some() => self
+                .file(repo, title, body, None)
+                .map_err(|(Failure::Label(next) | Failure::Other(next))| {
+                    format!("{first}; without the label: {next}")
+                }),
+            Err(Failure::Label(reason) | Failure::Other(reason)) => Err(reason),
         }
-        .map_err(|(Failure::Refused(reason) | Failure::Other(reason))| reason)
     }
 }
 
-/// Why filing failed. Only a refusal is safe to retry: after anything else the
-/// issue may already exist.
+/// Why filing failed. Only a label refusal is safe to retry: after anything
+/// else the issue may already exist.
 enum Failure {
-    Refused(String),
+    Label(String),
     Other(String),
 }
 
@@ -97,10 +102,16 @@ impl GhRunner {
             .wait_with_output()
             .map_err(|error| Failure::Other(format!("gh didn't finish: {error}")))?;
         if !output.status.success() {
-            return Err(Failure::Refused(failure_reason(
-                &output.stderr,
-                output.status,
-            )));
+            let reason = failure_reason(&output.stderr, output.status);
+            let blames_label = output.status.code() == Some(1)
+                && String::from_utf8_lossy(&output.stderr)
+                    .to_ascii_lowercase()
+                    .contains("label");
+            return Err(if blames_label {
+                Failure::Label(reason)
+            } else {
+                Failure::Other(reason)
+            });
         }
         url_from_stdout(&output.stdout).map_err(Failure::Other)
     }
@@ -150,13 +161,37 @@ mod tests {
         (result, ran)
     }
 
-    const REFUSES_LABEL: &str = r#"case "$*" in *--label*) echo "no label" >&2; exit 1;; esac
+    const REFUSES_LABEL: &str = r#"case "$*" in *--label*) echo "could not add label: 'bug' not found" >&2; exit 1;; esac
 echo https://github.com/o/r/issues/1"#;
 
     #[test]
     fn a_refused_label_is_retried_without_it() {
         let (result, ran) = file(REFUSES_LABEL, Some("bug"));
         assert_eq!(result.as_deref(), Ok("https://github.com/o/r/issues/1"));
+        assert_eq!(ran, 2);
+    }
+
+    #[test]
+    fn an_unrelated_failure_runs_once() {
+        for script in [
+            "echo 'HTTP 502' >&2; exit 1",
+            "echo 'label sync timed out' >&2; exit 4",
+        ] {
+            let (result, ran) = file(script, Some("bug"));
+            assert!(result.is_err());
+            assert_eq!(ran, 1, "{script}");
+        }
+    }
+
+    #[test]
+    fn a_failed_retry_keeps_the_first_error() {
+        let script = r#"case "$*" in *--label*) echo "could not add label" >&2;; *) echo offline >&2;; esac
+exit 1"#;
+        let (result, ran) = file(script, Some("bug"));
+        assert_eq!(
+            result,
+            Err("could not add label; without the label: offline".to_string())
+        );
         assert_eq!(ran, 2);
     }
 
