@@ -1,4 +1,4 @@
-//! What an app hands the Report Issue dialog.
+//! What an app hands the Report Issue window.
 
 use std::path::Path;
 
@@ -14,7 +14,7 @@ pub struct Diagnostic {
     pub value: String,
 }
 
-/// Everything the dialog needs from the app. `gh_path` runs off the UI thread
+/// Everything the window needs from the app. `gh_path` runs off the UI thread
 /// and returns the `PATH` that holds `gh`.
 #[derive(Clone)]
 pub struct ReportContext {
@@ -34,7 +34,7 @@ pub struct ReportContext {
     /// could. `None` when the app has no way to; screenshots are then named
     /// in the issue and the reporter attaches them by hand.
     pub reveal: Option<fn(&Path) -> bool>,
-    /// Opens a URL in the browser, returning whether it could; the dialog
+    /// Opens a URL in the browser, returning whether it could; the window
     /// stays open when it couldn't. `None` uses gpui's opener, which can't
     /// report failure.
     pub open_url: Option<fn(&str) -> bool>,
@@ -65,7 +65,7 @@ impl ReportContext {
             && !self.kinds.get(index).is_some_and(|kind| kind.no_logs)
     }
 
-    /// The report the dialog files for `subject` and `description` of kind
+    /// The report the window files for `subject` and `description` of kind
     /// `index`, before scrubbing.
     pub fn report(&self, subject: String, description: String, index: usize) -> Report {
         Report {

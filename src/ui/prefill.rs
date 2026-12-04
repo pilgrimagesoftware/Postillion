@@ -1,10 +1,10 @@
-//! The subject and description a dialog opens with, so a failed action's
+//! The subject and description a window opens with, so a failed action's
 //! error reaches the report without copying it there.
 
 /// How many characters of the message's first line the subject keeps.
 const SUBJECT_LIMIT: usize = 80;
 
-/// Fields the dialog opens with.
+/// Fields the window opens with.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Prefill {
     pub subject: String,

@@ -85,7 +85,25 @@ impl Form {
         }
     }
 
-    /// Gives the reporter the dialog back, fields and all.
+    /// Closes the report window and shows `notes` on the window it was opened
+    /// from, since a toast in a closing window vanishes with it. With none
+    /// left, only the toasts are lost.
+    fn close_and_notify(&self, notes: Vec<Notification>, window: &mut Window, cx: &mut App) {
+        window.remove_window();
+        let Some(origin) = self.origin else {
+            return;
+        };
+        // Deferred: the other window needs an update of its own.
+        cx.defer(move |cx| {
+            let _ = origin.update(cx, |_, window, cx| {
+                for note in notes {
+                    window.push_notification(note, cx);
+                }
+            });
+        });
+    }
+
+    /// Gives the reporter the window back, fields and all.
     fn stop_sending(&self, window: &mut Window, cx: &mut App) {
         self.state.update(cx, |state, cx| {
             state.sending = false;
@@ -119,13 +137,15 @@ impl Form {
                     window.push_notification(Notification::error(note).title(title), cx);
                     return;
                 }
-                copy_overflow(&form.context, &report, window, cx);
+                let mut notes: Vec<Notification> = copy_overflow(&form.context, &report, cx)
+                    .into_iter()
+                    .collect();
                 let shown = reveal_all(&form.context, &handoff.files(true));
-                window.close_dialog(cx);
                 if !shown {
                     let note = text(form.context.lookup, keys::BROWSER_FILES_BY_HAND);
-                    window.push_notification(Notification::info(note).title(title), cx);
+                    notes.push(Notification::info(note).title(title));
                 }
+                form.close_and_notify(notes, window, cx);
             });
         })
         .detach();
@@ -184,12 +204,13 @@ impl Form {
                     window.push_notification(Notification::error(note).title(title), cx);
                     return;
                 }
-                window.close_dialog(cx);
-                if fallback {
-                    copy_overflow(&form.context, &report, window, cx);
-                }
-                let notification = filed_notification(filed, (&form.context, &handoff), cx);
-                window.push_notification(notification, cx);
+                let mut notes: Vec<Notification> = fallback
+                    .then(|| copy_overflow(&form.context, &report, cx))
+                    .flatten()
+                    .into_iter()
+                    .collect();
+                notes.push(filed_notification(filed, (&form.context, &handoff), cx));
+                form.close_and_notify(notes, window, cx);
             });
         })
         .detach();
@@ -277,13 +298,11 @@ fn open_url(context: &ReportContext, url: &str, cx: &mut App) -> bool {
 
 /// Puts the full text on the clipboard, and says so, when the compose URL
 /// could only carry part of it.
-fn copy_overflow(context: &ReportContext, report: &Report, window: &mut Window, cx: &mut App) {
-    if let Some(full) = compose_overflow(report) {
-        cx.write_to_clipboard(ClipboardItem::new_string(full));
-        let note = text(context.lookup, keys::COPIED);
-        let title = text(context.lookup, keys::TITLE);
-        window.push_notification(Notification::warning(note).title(title), cx);
-    }
+fn copy_overflow(context: &ReportContext, report: &Report, cx: &mut App) -> Option<Notification> {
+    let full = compose_overflow(report)?;
+    cx.write_to_clipboard(ClipboardItem::new_string(full));
+    let note = text(context.lookup, keys::COPIED);
+    Some(Notification::warning(note).title(text(context.lookup, keys::TITLE)))
 }
 
 /// `issue` when it is an https URL, which is all `gh` should print.
