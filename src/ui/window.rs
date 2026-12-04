@@ -154,7 +154,11 @@ impl ReportWindow {
 
     /// Whether Escape may close: nothing typed would be lost, nothing is filing.
     fn untouched(&self, cx: &App) -> bool {
-        !self.form.state.read(cx).sending
+        let state = self.form.state.read(cx);
+        !state.sending
+            && state.kind == 0
+            && state.attached.is_empty()
+            && state.screenshots.is_empty()
             && self.form.subject.read(cx).value() == self.initial.0.as_str()
             && self.form.description.read(cx).value() == self.initial.1.as_str()
     }
@@ -184,6 +188,7 @@ impl Render for ReportWindow {
                     .p_5()
                     .child(self.form.clone().render(cx)),
             )
+            .child(div().px_5().pb_5().pt_3().child(self.form.footer(cx)))
     }
 }
 
