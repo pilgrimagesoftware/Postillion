@@ -72,6 +72,7 @@ impl ReportContext {
             attachments: Vec::new(),
             screenshots: Vec::new(),
             lookup: self.lookup,
+            scrub_rules: self.config.scrub_rules.clone(),
         }
     }
 }

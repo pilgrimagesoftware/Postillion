@@ -291,7 +291,9 @@ impl Form {
             .iter()
             .map(|source| source.copy_name.clone())
             .collect();
-        let read = cx.background_spawn(async move { logs::read_all(&sources, home.as_deref()) });
+        let rules = self.context.config.scrub_rules.clone();
+        let read =
+            cx.background_spawn(async move { logs::read_all(&sources, home.as_deref(), &rules) });
         let form = self.clone();
         let handle = window.window_handle();
         cx.spawn(async move |cx| {

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use crate::report::Attachment;
-use crate::scrub::scrub;
+use crate::scrub::{ScrubRule, scrub_with};
 
 /// How many of a log's last lines a report attaches...
 pub const TAIL_LINES: usize = 200;
@@ -42,12 +42,17 @@ pub const MAX_TOTAL_BYTES: usize = 2 * TAIL_BYTES;
 ///
 /// The attachment carries no path: the real location of a log must not reach
 /// a report, and a scrubbed copy gets its own path from [`write_copies`].
-pub fn read(source: &LogSource, home: Option<&str>) -> Attachment {
+pub fn read(source: &LogSource, home: Option<&str>, rules: &[ScrubRule]) -> Attachment {
     let text = source
         .path
         .as_deref()
         .and_then(|path| read_tail(path).ok())
-        .map(|bytes| cap_tail(&scrub(&tail(&bytes, TAIL_LINES), home), TAIL_BYTES))
+        .map(|bytes| {
+            cap_tail(
+                &scrub_with(&tail(&bytes, TAIL_LINES), home, rules),
+                TAIL_BYTES,
+            )
+        })
         // A tail that came to nothing reads as unreadable, not as an empty block.
         .filter(|text| !text.is_empty());
     Attachment {
@@ -58,9 +63,11 @@ pub fn read(source: &LogSource, home: Option<&str>) -> Attachment {
 }
 
 /// [`read`] for each of `sources`, trimmed to [`MAX_TOTAL_BYTES`] together.
-pub fn read_all(sources: &[LogSource], home: Option<&str>) -> Vec<Attachment> {
-    let mut attachments: Vec<Attachment> =
-        sources.iter().map(|source| read(source, home)).collect();
+pub fn read_all(sources: &[LogSource], home: Option<&str>, rules: &[ScrubRule]) -> Vec<Attachment> {
+    let mut attachments: Vec<Attachment> = sources
+        .iter()
+        .map(|source| read(source, home, rules))
+        .collect();
     fit(&mut attachments, MAX_TOTAL_BYTES);
     attachments
 }
@@ -244,7 +251,7 @@ mod tests {
             copy_name: "app.log".into(),
             path: Some(path.clone()),
         };
-        let attachment = read(&source, None);
+        let attachment = read(&source, None, &[]);
         assert_eq!(attachment.path, None);
         assert!(attachment.text.unwrap().contains("token=<redacted>"));
     }
@@ -256,7 +263,7 @@ mod tests {
             copy_name: "app.log".into(),
             path: Some("/definitely/not/here.log".into()),
         };
-        assert_eq!(read(&source, None).text, None);
+        assert_eq!(read(&source, None, &[]).text, None);
     }
 
     #[test]
@@ -367,12 +374,12 @@ mod tests {
     fn an_empty_log_reads_as_no_text() {
         let path = scratch("empty").join("empty.log");
         std::fs::write(&path, "").unwrap();
-        assert_eq!(read(&source_at(path), None).text, None);
+        assert_eq!(read(&source_at(path), None, &[]).text, None);
     }
 
     #[test]
     fn a_directory_reads_as_no_text() {
-        assert_eq!(read(&source_at(scratch("dir")), None).text, None);
+        assert_eq!(read(&source_at(scratch("dir")), None, &[]).text, None);
     }
 
     #[test]
