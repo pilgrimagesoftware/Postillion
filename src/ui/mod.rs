@@ -2,6 +2,7 @@
 //! [`ReportContext`] and, for a failed action, a [`Prefill`].
 
 mod context;
+mod delivery;
 mod dialog;
 mod form;
 mod kind;

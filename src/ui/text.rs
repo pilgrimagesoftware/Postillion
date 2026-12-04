@@ -78,6 +78,19 @@ pub mod keys {
     /// The error toast's body when `gh` failed and there is no browser
     /// fallback. `{reason}` is why `gh` failed.
     pub const FAILED: &str = "report_issue.failed";
+    /// The error toast when `gh` failed and the browser could not be opened
+    /// either. `{reason}` is why `gh` failed.
+    pub const FAILED_AND_OPEN_FAILED: &str = "report_issue.failed_and_open_failed";
+    /// The line when Report will use the browser and logs are checked.
+    pub const ROUTE_BROWSER_LOGS: &str = "report_issue.route.browser_logs";
+    /// The note under the log checkboxes.
+    pub const LOGS_HINT: &str = "report_issue.logs.hint";
+    /// The note under the screenshot list.
+    pub const SCREENSHOTS_HINT: &str = "report_issue.screenshots.hint";
+    /// The error toast when the browser couldn't be opened.
+    pub const OPEN_FAILED: &str = "report_issue.open_failed";
+    /// The warning when the full text went to the clipboard.
+    pub const COPIED: &str = "report_issue.copied";
 }
 
 /// The English text for `key`, or the key itself for one the dialog does not
@@ -122,6 +135,18 @@ fn default(key: &str) -> &str {
         }
         keys::TRUNCATED => "[Truncated: too long for an issue.]",
         keys::FAILED => "The GitHub CLI couldn't file it ({reason}).",
+        keys::ROUTE_BROWSER_LOGS => "Attach the revealed log copies to the issue yourself.",
+        keys::LOGS_HINT => "Logs can include file paths and agent names.",
+        keys::SCREENSHOTS_HINT => {
+            "Drag screenshots onto the issue in GitHub; they aren't uploaded for you."
+        }
+        keys::OPEN_FAILED => "The browser couldn't be opened. Your report is still here.",
+        keys::COPIED => {
+            "The report was too long for the link. The full text is on your clipboard: paste it into the issue."
+        }
+        keys::FAILED_AND_OPEN_FAILED => {
+            "The GitHub CLI couldn't file it ({reason}) and the browser couldn't be opened. Check the repository for the issue before trying again."
+        }
         other => other,
     }
 }
@@ -251,6 +276,12 @@ mod tests {
             keys::FILED_TITLE,
             keys::FALLBACK,
             keys::FAILED,
+            keys::FAILED_AND_OPEN_FAILED,
+            keys::ROUTE_BROWSER_LOGS,
+            keys::LOGS_HINT,
+            keys::SCREENSHOTS_HINT,
+            keys::OPEN_FAILED,
+            keys::COPIED,
         ] {
             assert_ne!(default(key), key, "{key} has no default");
         }
