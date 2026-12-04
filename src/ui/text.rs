@@ -78,6 +78,9 @@ pub mod keys {
     /// The error toast's body when `gh` failed and there is no browser
     /// fallback. `{reason}` is why `gh` failed.
     pub const FAILED: &str = "report_issue.failed";
+    /// The error toast when `gh` failed and the browser could not be opened
+    /// either. `{reason}` is why `gh` failed.
+    pub const FAILED_AND_OPEN_FAILED: &str = "report_issue.failed_and_open_failed";
     /// The line when Report will use the browser and logs are checked.
     pub const ROUTE_BROWSER_LOGS: &str = "report_issue.route.browser_logs";
     /// The note under the log checkboxes.
@@ -140,6 +143,9 @@ fn default(key: &str) -> &str {
         keys::OPEN_FAILED => "The browser couldn't be opened. Your report is still here.",
         keys::COPIED => {
             "The report was too long for the link. The full text is on your clipboard: paste it into the issue."
+        }
+        keys::FAILED_AND_OPEN_FAILED => {
+            "The GitHub CLI couldn't file it ({reason}) and the browser couldn't be opened. Check the repository for the issue before trying again."
         }
         other => other,
     }
@@ -270,6 +276,7 @@ mod tests {
             keys::FILED_TITLE,
             keys::FALLBACK,
             keys::FAILED,
+            keys::FAILED_AND_OPEN_FAILED,
             keys::ROUTE_BROWSER_LOGS,
             keys::LOGS_HINT,
             keys::SCREENSHOTS_HINT,

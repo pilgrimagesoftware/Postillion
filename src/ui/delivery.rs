@@ -176,9 +176,10 @@ impl Form {
                 let report = form.prepared_report(&draft, copies);
                 let url = compose_url(&form.context.config.repo, &report);
                 let fallback = filed.is_err() && form.context.config.features.browser_fallback;
-                if fallback && !open_url(&form.context, &url, cx) {
+                let kept =
+                    kept_after_failure(&filed, &form.context, || open_url(&form.context, &url, cx));
+                if let Some(note) = kept {
                     form.stop_sending(window, cx);
-                    let note = text(form.context.lookup, keys::OPEN_FAILED);
                     let title = text(form.context.lookup, keys::TITLE);
                     window.push_notification(Notification::error(note).title(title), cx);
                     return;
@@ -193,6 +194,22 @@ impl Form {
         })
         .detach();
     }
+}
+
+/// Why the report must stay open after filing: `gh` failed and nothing else
+/// took the text. `open` opens the browser, only when the fallback is on.
+fn kept_after_failure(
+    filed: &Result<String, String>, context: &ReportContext, open: impl FnOnce() -> bool,
+) -> Option<String> {
+    let reason = filed.as_ref().err()?;
+    let key = if !context.config.features.browser_fallback {
+        keys::FAILED
+    } else if open() {
+        return None;
+    } else {
+        keys::FAILED_AND_OPEN_FAILED
+    };
+    Some(fill(&text(context.lookup, key), &[("reason", reason)]))
 }
 
 /// Writes scrubbed copies of the logs; empty when there are none to write.
@@ -295,16 +312,13 @@ fn filed_notification(
             Notification::success(fill(&text(lookup, key), &[("issue", &issue)]))
                 .title(text(lookup, keys::FILED_TITLE))
         }
-        Err(reason) if context.config.features.browser_fallback => {
+        // Only reached with the browser opened; see `kept_after_failure`.
+        Err(reason) => {
             let mut message = fill(&text(lookup, keys::FALLBACK), &[("reason", &reason)]);
             if !reveal_all(context, &handoff.files(true)) {
                 message = format!("{message} {}", text(lookup, keys::BROWSER_FILES_BY_HAND));
             }
             Notification::warning(message).title(title)
-        }
-        Err(reason) => {
-            Notification::error(fill(&text(lookup, keys::FAILED), &[("reason", &reason)]))
-                .title(title)
         }
     }
 }
@@ -327,10 +341,27 @@ mod tests {
 
     use std::path::Path;
 
-    use super::{ReportContext, https_url, reveal_all};
+    use super::{ReportContext, https_url, kept_after_failure, reveal_all};
     use crate::report::Config;
 
     static REVEALED: AtomicUsize = AtomicUsize::new(0);
+
+    #[test]
+    fn a_gh_failure_keeps_the_report_unless_the_browser_took_it() {
+        let failed = Err("HTTP 502".to_string());
+        let mut context = context(None);
+        assert_eq!(kept_after_failure(&failed, &context, || true), None);
+        let note = kept_after_failure(&failed, &context, || false).unwrap();
+        assert!(note.contains("HTTP 502") && note.contains("before trying again"));
+
+        context.config.features.browser_fallback = false;
+        let note = kept_after_failure(&failed, &context, || panic!("no fallback")).unwrap();
+        assert!(note.contains("HTTP 502"), "{note}");
+        assert_eq!(
+            kept_after_failure(&Ok(String::new()), &context, || true),
+            None
+        );
+    }
 
     fn reveal_all_ok(_: &Path) -> bool {
         REVEALED.fetch_add(1, Ordering::SeqCst);

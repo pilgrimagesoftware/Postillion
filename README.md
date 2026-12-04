@@ -91,6 +91,7 @@ Text: every string in the dialog is looked up through `ReportContext::lookup`, a
 | `report_issue.screenshots.hint` | Drag screenshots onto the issue in GitHub; they aren't uploaded for you. | |
 | `report_issue.open_failed` | The browser couldn't be opened. Your report is still here. | |
 | `report_issue.copied` | The report was too long for the link. The full text is on your clipboard: paste it into the issue. | |
+| `report_issue.failed_and_open_failed` | The GitHub CLI couldn't file it ({reason}) and the browser couldn't be opened. Check the repository for the issue before trying again. | `{reason}` |
 
 Headless submission, without the dialog:
 
