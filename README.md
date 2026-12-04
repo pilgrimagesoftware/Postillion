@@ -40,13 +40,15 @@ Logs: list `postillion::LogSource { name, copy_name, path }` values in `ReportCo
 Scrub rules: the built-in scrub can't know the shape of your app's own secrets. Add rules to `Config::scrub_rules` and they're removed from the title, description, diagnostics, screenshot names and every attached log:
 
 ```rust
+use postillion::{Config, ScrubRule};
+
 let mut config = Config::new("pilgrimagesoftware/Fernrohr-App")?;
 config.scrub_rules.push(ScrubRule::new(r"acme_[A-Za-z0-9]{16,}", "<acme-token>")?);
 ```
 
 Headless callers that read logs pass the same rules to `logs::read_all`.
 
-Labels: only users with triage access may label an issue, so when `gh` refuses a labeled filing, `GhRunner` tries once more without the label.
+Labels: only users with triage access may label an issue, so when `gh` exits 1 with an error naming the label, `GhRunner` tries once more without it. Other failures aren't retried, since the issue may exist. GitHub can also drop a label without an error.
 
 Dialog behavior: Escape and a backdrop click don't close it, nothing closes it while `gh` is filing, and Report is disabled until `gh` readiness is known. Set `ReportContext::open_url` to an opener that returns whether it worked, and a failure keeps the dialog and its text; `None` uses gpui's opener, which can't report failure. When the browser link is too short for the report, the full text is copied to the clipboard.
 
