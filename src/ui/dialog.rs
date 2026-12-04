@@ -9,6 +9,7 @@ use super::context::ReportContext;
 use super::form::Form;
 use super::prefill::Prefill;
 use super::state::{ReportState, Route};
+use super::text::{keys, text};
 use crate::forge::{ForgeRunner, GhRunner};
 
 /// Opens the dialog over the active window, its fields filled from `prefill`.
@@ -21,14 +22,14 @@ pub fn open(cx: &mut App, context: ReportContext, prefill: Option<Prefill>) {
         let (subject_text, description_text) = prefill
             .map(|prefill| (prefill.subject, prefill.description))
             .unwrap_or_default();
+        let (subject_hint, description_hint) = context.placeholders(0);
         let subject = cx.new(|cx| {
-            let mut input = InputState::new(window, cx).placeholder("Subject");
+            let mut input = InputState::new(window, cx).placeholder(subject_hint);
             input.set_value(subject_text, window, cx);
             input
         });
         let description = cx.new(|cx| {
-            let mut input = TextareaState::new(window, cx)
-                .placeholder("Steps to reproduce, and what you expected instead.");
+            let mut input = TextareaState::new(window, cx).placeholder(description_hint);
             input.set_value(description_text, window, cx);
             input
         });
@@ -42,7 +43,7 @@ pub fn open(cx: &mut App, context: ReportContext, prefill: Option<Prefill>) {
                 context: context.clone(),
             };
             dialog
-                .title("Report Issue")
+                .title(text(context.lookup, keys::TITLE))
                 .w(px(440.))
                 .content(move |content, _window, cx| content.child(form.clone().render(cx)))
         });

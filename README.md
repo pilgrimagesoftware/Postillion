@@ -22,11 +22,54 @@ let context = ReportContext {
     config: Config::new("pilgrimagesoftware/Fernrohr-App")?,
     diagnostics: vec![Diagnostic { label: "Version".into(), value: "0.15.0".into() }],
     label: Some("bug".into()),
+    kinds: vec![], // or Kind values, below
+    logs: vec![],  // or LogSource values, below
     gh_path: || login_shell_path().to_string(),
+    reveal: None, // or Some(show_in_file_manager) for screenshots and log copies
+    lookup: None, // or Some(app_text) to localize; see below
 };
 cx.defer(move |cx| ui::open(cx, context, None));
 // For a failed action: ui::open(cx, context, Some(Prefill::of(&message, Some(&detail))))
 ```
+
+Kinds: put two or more `postillion::ui::Kind` values in `ReportContext::kinds` (for example a bug and a feature request) and the dialog shows a chooser. Each kind carries its own name, GitHub `label` (falling back to `ReportContext::label`) and field placeholders. Switching kind keeps what was typed.
+
+Logs: list `postillion::LogSource { name, copy_name, path }` values in `ReportContext::logs` and the dialog shows a checkbox for each, all unchecked. A `Kind` with `no_logs` hides them (a feature request has nothing for a log to explain). A checked log's last 200 lines (at most 24 KiB) are read off the UI thread, scrubbed and fenced in the issue body; one that can't be read is named as unreadable. The browser fallback can't carry that much in a URL, so on that path only it writes scrubbed copies to a new private folder in the temp directory (mode 0700, files 0600, unpredictable name; the next report removes the previous one), names the copies, and calls `ReportContext::reveal` on them. A filed report leaves nothing in the temp directory. The log file's own path never reaches the issue: `logs::read` returns attachments without it. Reads are limited to regular files, 24 KiB per log and 48 KiB across logs, and the issue body is kept under 60,000 characters by trimming the logs first and cutting a description over 20,000 characters (diagnostics 10,000) with a note; the browser compose URL is cut further to stay near 7,500 encoded characters. Turn the feature off with `Features::logs`.
+
+Screenshots: GitHub has no upload API, so the dialog lets the reporter pick up to 5 images (png, jpg, jpeg, gif), the body names them by file name only, and after filing the dialog opens the issue's page and calls `ReportContext::reveal` on each file so it is one drag away. Without a `reveal`, the toast tells the reporter to attach them by hand. Files are never read. Headless callers set `Report::screenshots` and `Report::lookup`.
+
+Text: every string in the dialog is looked up through `ReportContext::lookup`, a `fn(&str) -> Option<String>` called with one of the keys below. Return `None` for the English default. `{issue}` and `{reason}` are filled in by Postillion. Renaming a key is a breaking change. The diagnostics use the app's own labels: the dialog shows each as `label value` (a space) and the issue body writes `**label:** value`, so neither separator is localizable.
+
+| Key                                  | English default                                              | Placeholders |
+|--------------------------------------|--------------------------------------------------------------|--------------|
+| `report_issue.title`                 | Report Issue                                                 |              |
+| `report_issue.subject_label`         | Subject                                                      |              |
+| `report_issue.subject_placeholder`   | Subject                                                      |              |
+| `report_issue.description_label`     | Description                                                  |              |
+| `report_issue.description_placeholder` | Steps to reproduce, and what you expected instead.         |              |
+| `report_issue.cancel`                | Cancel                                                       |              |
+| `report_issue.report`                | Report                                                       |              |
+| `report_issue.reporting`             | Reporting…                                                  |              |
+| `report_issue.route.checking`        | Checking for the GitHub CLI…                                |              |
+| `report_issue.route.gh`              | Report files the issue with the GitHub CLI (gh).             |              |
+| `report_issue.route.browser`         | Report opens a prefilled issue in your browser.              |              |
+| `report_issue.route.unavailable`     | Report needs the GitHub CLI (gh), which is missing or signed out. |         |
+| `report_issue.filed`                 | Filed {issue}                                                | `{issue}`    |
+| `report_issue.filed_title`           | Issue reported                                               |              |
+| `report_issue.fallback`              | The GitHub CLI couldn't file it ({reason}), so it opened in your browser instead. | `{reason}` |
+| `report_issue.screenshots.heading`   | Screenshots                                                  |              |
+| `report_issue.screenshots.body_note` | The reporter is adding these screenshots to the issue:       |              |
+| `report_issue.screenshots.add`       | Add screenshots…                                             |              |
+| `report_issue.screenshots.remove`    | Remove                                                       |              |
+| `report_issue.screenshots.skipped`   | {count} file(s) skipped: not an image, or too many.          | `{count}`    |
+| `report_issue.filed_screenshots`     | Filed {issue}. Drag your screenshots from the file manager onto the issue page. | `{issue}` |
+| `report_issue.filed_screenshots_by_hand` | Filed {issue}. Attach your screenshots to it on the issue page. | `{issue}` |
+| `report_issue.logs.heading`          | Attached logs                                                |              |
+| `report_issue.logs.by_hand`          | {log}: attach {path}                                         | `{log}`, `{path}` |
+| `report_issue.logs.unreadable`       | {log} could not be read.                                     | `{log}`      |
+| `report_issue.browser_files_by_hand` | Attach your screenshots and logs to the issue in your browser.   |              |
+| `report_issue.truncated`            | [Truncated: too long for an issue.]                          |              |
+| `report_issue.failed`                | The GitHub CLI couldn't file it ({reason}).                  | `{reason}`   |
 
 Headless submission, without the dialog:
 
@@ -47,6 +90,7 @@ let outcome = submit(&config, &report, &runner, open_url, home_dir.as_deref());
 | `diagnostics`      | on      | Diagnostics left out of the body and dialog |
 | `logs`             | on      | Attached logs dropped (the dialog attaches none) |
 | `browser_fallback` | on      | Returns `Unavailable` instead of opening the browser |
+| `screenshots`      | on      | The dialog offers no screenshot picker and the report names none |
 
 ## License
 
