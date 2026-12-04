@@ -35,14 +35,20 @@ pub fn open(cx: &mut App, context: ReportContext, prefill: Option<Prefill>) {
         });
         let state = cx.new(|_| ReportState::default());
         check_route(state.clone(), window.window_handle(), &context, cx);
-        window.open_dialog(cx, move |dialog, _window, _cx| {
+        window.open_dialog(cx, move |dialog, _window, cx| {
             let form = Form {
                 subject: subject.clone(),
                 description: description.clone(),
                 state: state.clone(),
                 context: context.clone(),
             };
+            // Escape and the backdrop would discard what was typed; the close
+            // button goes too while filing, which can't be cancelled.
+            let sending = state.read(cx).sending;
             dialog
+                .keyboard(false)
+                .overlay_closable(false)
+                .close_button(!sending)
                 .title(text(context.lookup, keys::TITLE))
                 .w(px(440.))
                 .content(move |content, _window, cx| content.child(form.clone().render(cx)))

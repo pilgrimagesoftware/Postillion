@@ -115,12 +115,7 @@ fn fence_for(text: &str) -> String {
 /// The description and diagnostics are cut until the encoded body fits
 /// [`COMPOSE_URL_BUDGET`].
 pub fn compose_url(repo: &str, report: &Report) -> String {
-    let mut limit = MAX_DESCRIPTION_CHARS;
-    let mut body = encode(&compose_body_with(report, limit));
-    while body.len() > COMPOSE_URL_BUDGET && limit > MIN_DESCRIPTION_CHARS {
-        limit = (limit / 2).max(MIN_DESCRIPTION_CHARS);
-        body = encode(&compose_body_with(report, limit));
-    }
+    let (body, _) = fitted_compose_body(report);
     let mut url = format!(
         "https://github.com/{repo}/issues/new?title={}&body={body}",
         encode(&report.title)
@@ -129,6 +124,26 @@ pub fn compose_url(repo: &str, report: &Report) -> String {
         url.push_str(&format!("&labels={}", encode(label)));
     }
     url
+}
+
+/// The whole description and diagnostics when [`compose_url`] has to cut
+/// either, so the caller can hand the reporter what the URL left out.
+pub fn compose_overflow(report: &Report) -> Option<String> {
+    let (_, limit) = fitted_compose_body(report);
+    let cut = report.description.chars().count() > limit
+        || report.diagnostics.chars().count() > limit / 2;
+    cut.then(|| base_body(report, usize::MAX, usize::MAX))
+}
+
+/// The encoded compose body and the description limit it took to fit.
+fn fitted_compose_body(report: &Report) -> (String, usize) {
+    let mut limit = MAX_DESCRIPTION_CHARS;
+    let mut body = encode(&compose_body_with(report, limit));
+    while body.len() > COMPOSE_URL_BUDGET && limit > MIN_DESCRIPTION_CHARS {
+        limit = (limit / 2).max(MIN_DESCRIPTION_CHARS);
+        body = encode(&compose_body_with(report, limit));
+    }
+    (body, limit)
 }
 
 /// `text` cut to `max` characters, with a note saying so when it was cut.

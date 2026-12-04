@@ -25,6 +25,7 @@ let context = ReportContext {
     kinds: vec![], // or Kind values, below
     logs: vec![],  // or LogSource values, below
     gh_path: || login_shell_path().to_string(),
+    open_url: None,
     reveal: None, // or Some(show_in_file_manager) for screenshots and log copies
     lookup: None, // or Some(app_text) to localize; see below
 };
@@ -47,9 +48,11 @@ Headless callers that read logs pass the same rules to `logs::read_all`.
 
 Labels: only users with triage access may label an issue, so when `gh` refuses a labeled filing, `GhRunner` tries once more without the label.
 
+Dialog behavior: Escape and a backdrop click don't close it, nothing closes it while `gh` is filing, and Report is disabled until `gh` readiness is known. Set `ReportContext::open_url` to an opener that returns whether it worked, and a failure keeps the dialog and its text; `None` uses gpui's opener, which can't report failure. When the browser link is too short for the report, the full text is copied to the clipboard.
+
 Screenshots: GitHub has no upload API, so the dialog lets the reporter pick up to 5 images (png, jpg, jpeg, gif), the body names them by file name only, and after filing the dialog opens the issue's page and calls `ReportContext::reveal` on each file so it is one drag away. Without a `reveal`, the toast tells the reporter to attach them by hand. Files are never read. Headless callers set `Report::screenshots` and `Report::lookup`.
 
-Text: every string in the dialog is looked up through `ReportContext::lookup`, a `fn(&str) -> Option<String>` called with one of the keys below. Return `None` for the English default. `{issue}` and `{reason}` are filled in by Postillion. Renaming a key is a breaking change. The diagnostics use the app's own labels: the dialog shows each as `label value` (a space) and the issue body writes `**label:** value`, so neither separator is localizable.
+Text: every string in the dialog is looked up through `ReportContext::lookup`, a `fn(&str) -> Option<String>` called with one of the keys below. Return `None` for the English default. `{issue}` and `{reason}` are filled in by Postillion. Renaming a key is a breaking change. The diagnostics use the app's own labels: the dialog shows each as `label: value` and the issue body writes `**label:** value`, so neither separator is localizable.
 
 | Key                                  | English default                                              | Placeholders |
 |--------------------------------------|--------------------------------------------------------------|--------------|
@@ -81,6 +84,11 @@ Text: every string in the dialog is looked up through `ReportContext::lookup`, a
 | `report_issue.browser_files_by_hand` | Attach your screenshots and logs to the issue in your browser.   |              |
 | `report_issue.truncated`            | [Truncated: too long for an issue.]                          |              |
 | `report_issue.failed`                | The GitHub CLI couldn't file it ({reason}).                  | `{reason}`   |
+| `report_issue.route.browser_logs` | Attach the revealed log copies to the issue yourself. | |
+| `report_issue.logs.hint` | Logs can include file paths and agent names. | |
+| `report_issue.screenshots.hint` | Drag screenshots onto the issue in GitHub; they aren't uploaded for you. | |
+| `report_issue.open_failed` | The browser couldn't be opened. Your report is still here. | |
+| `report_issue.copied` | The report was too long for the link. The full text is on your clipboard: paste it into the issue. | |
 
 Headless submission, without the dialog:
 
