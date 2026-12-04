@@ -1,4 +1,4 @@
-//! The dialog's user-facing text, looked up through the host.
+//! The window's user-facing text, looked up through the host.
 //!
 //! An app that localizes passes a [`Lookup`] in its [`ReportContext`]; each
 //! string asks it for one of the [`keys`] and falls back to the English
@@ -11,10 +11,10 @@
 /// the English default.
 pub type Lookup = fn(&str) -> Option<String>;
 
-/// The keys the dialog looks up. Renaming one is a breaking change: a host's
+/// The keys the window looks up. Renaming one is a breaking change: a host's
 /// translations are filed under these names.
 pub mod keys {
-    /// The dialog's title, and the heading of its warning and error toasts.
+    /// The window's title, and the heading of its warning and error toasts.
     pub const TITLE: &str = "report_issue.title";
     /// The caption above the subject field.
     pub const SUBJECT_LABEL: &str = "report_issue.subject_label";
@@ -24,7 +24,7 @@ pub mod keys {
     pub const DESCRIPTION_LABEL: &str = "report_issue.description_label";
     /// The hint inside the empty description field.
     pub const DESCRIPTION_PLACEHOLDER: &str = "report_issue.description_placeholder";
-    /// The button that closes the dialog without filing.
+    /// The button that closes the window without filing.
     pub const CANCEL: &str = "report_issue.cancel";
     /// The button that files the report.
     pub const REPORT: &str = "report_issue.report";
@@ -90,7 +90,7 @@ pub mod keys {
     pub const COPIED: &str = "report_issue.copied";
 }
 
-/// The English text for `key`, or the key itself for one the dialog does not
+/// The English text for `key`, or the key itself for one the window does not
 /// define. In the order of [`keys`].
 fn default(key: &str) -> &str {
     match key {
