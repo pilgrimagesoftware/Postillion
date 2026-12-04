@@ -6,6 +6,7 @@ use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use crate::logs;
 use crate::report::{Attachment, Report};
 use crate::screenshots;
+use crate::scrub::apply_rules;
 use crate::ui::{fill, keys, text};
 
 /// GitHub refuses an issue body past 65,536 characters; the body aims for this
@@ -147,9 +148,10 @@ fn base_body(report: &Report, description_limit: usize, diagnostics_limit: usize
         let diagnostics = clip(report, &report.diagnostics, diagnostics_limit);
         body = format!("{body}\n\n---\n{diagnostics}\n");
     }
-    body.push_str(&screenshots::body_section(
-        &report.screenshots,
-        report.lookup,
+    // File names come from the reporter's disk, so the app's rules apply too.
+    body.push_str(&apply_rules(
+        &screenshots::body_section(&report.screenshots, report.lookup),
+        &report.scrub_rules,
     ));
     body
 }

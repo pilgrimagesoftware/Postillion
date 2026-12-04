@@ -14,4 +14,5 @@ pub mod ui;
 pub use forge::{ForgeRunner, GhRunner};
 pub use logs::LogSource;
 pub use report::{Attachment, Config, ConfigError, Features, Report};
+pub use scrub::ScrubRule;
 pub use submit::{Outcome, submit};

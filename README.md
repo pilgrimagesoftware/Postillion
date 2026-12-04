@@ -36,6 +36,17 @@ Kinds: put two or more `postillion::ui::Kind` values in `ReportContext::kinds` (
 
 Logs: list `postillion::LogSource { name, copy_name, path }` values in `ReportContext::logs` and the dialog shows a checkbox for each, all unchecked. A `Kind` with `no_logs` hides them (a feature request has nothing for a log to explain). A checked log's last 200 lines (at most 24 KiB) are read off the UI thread, scrubbed and fenced in the issue body; one that can't be read is named as unreadable. The browser fallback can't carry that much in a URL, so on that path only it writes scrubbed copies to a new private folder in the temp directory (mode 0700, files 0600, unpredictable name; the next report removes the previous one), names the copies, and calls `ReportContext::reveal` on them. A filed report leaves nothing in the temp directory. The log file's own path never reaches the issue: `logs::read` returns attachments without it. Reads are limited to regular files, 24 KiB per log and 48 KiB across logs, and the issue body is kept under 60,000 characters by trimming the logs first and cutting a description over 20,000 characters (diagnostics 10,000) with a note; the browser compose URL is cut further to stay near 7,500 encoded characters. Turn the feature off with `Features::logs`.
 
+Scrub rules: the built-in scrub can't know the shape of your app's own secrets. Add rules to `Config::scrub_rules` and they're removed from the title, description, diagnostics, screenshot names and every attached log:
+
+```rust
+let mut config = Config::new("pilgrimagesoftware/Fernrohr-App")?;
+config.scrub_rules.push(ScrubRule::new(r"acme_[A-Za-z0-9]{16,}", "<acme-token>")?);
+```
+
+Headless callers that read logs pass the same rules to `logs::read_all`.
+
+Labels: only users with triage access may label an issue, so when `gh` refuses a labeled filing, `GhRunner` tries once more without the label.
+
 Screenshots: GitHub has no upload API, so the dialog lets the reporter pick up to 5 images (png, jpg, jpeg, gif), the body names them by file name only, and after filing the dialog opens the issue's page and calls `ReportContext::reveal` on each file so it is one drag away. Without a `reveal`, the toast tells the reporter to attach them by hand. Files are never read. Headless callers set `Report::screenshots` and `Report::lookup`.
 
 Text: every string in the dialog is looked up through `ReportContext::lookup`, a `fn(&str) -> Option<String>` called with one of the keys below. Return `None` for the English default. `{issue}` and `{reason}` are filled in by Postillion. Renaming a key is a breaking change. The diagnostics use the app's own labels: the dialog shows each as `label value` (a space) and the issue body writes `**label:** value`, so neither separator is localizable.

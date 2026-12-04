@@ -26,6 +26,8 @@ pub fn submit(
     config: &Config, report: &Report, runner: &impl ForgeRunner, open_url: impl Fn(&str) -> bool,
     home: Option<&str>,
 ) -> Outcome {
+    let mut report = report.clone();
+    report.scrub_rules.extend_from_slice(&config.scrub_rules);
     let report = report.prepared(&config.features, home);
     if runner.ready() {
         return match runner.create_issue(
