@@ -78,6 +78,8 @@ pub mod keys {
     /// The error toast's body when `gh` failed and there is no browser
     /// fallback. `{reason}` is why `gh` failed.
     pub const FAILED: &str = "report_issue.failed";
+    /// The line saying what the report publishes.
+    pub const PUBLIC_NOTE: &str = "report_issue.public_note";
     /// The error toast when `gh` failed and the browser could not be opened
     /// either. `{reason}` is why `gh` failed.
     pub const FAILED_AND_OPEN_FAILED: &str = "report_issue.failed_and_open_failed";
@@ -147,6 +149,7 @@ fn default(key: &str) -> &str {
         keys::FAILED_AND_OPEN_FAILED => {
             "The GitHub CLI couldn't file it ({reason}) and the browser couldn't be opened. Check the repository for the issue before trying again."
         }
+        keys::PUBLIC_NOTE => "The issue and its diagnostics are public.",
         other => other,
     }
 }
@@ -276,6 +279,7 @@ mod tests {
             keys::FILED_TITLE,
             keys::FALLBACK,
             keys::FAILED,
+            keys::PUBLIC_NOTE,
             keys::FAILED_AND_OPEN_FAILED,
             keys::ROUTE_BROWSER_LOGS,
             keys::LOGS_HINT,

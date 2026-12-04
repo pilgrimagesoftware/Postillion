@@ -1,7 +1,8 @@
-use gpui_kit::{App, Empty, TestAppContext, WindowOptions};
+use gpui_kit::{App, AppContext as _, Empty, TestAppContext, WindowOptions};
 
 use super::{OpenReport, ReportWindow, open};
 use crate::report::Config;
+use crate::ui::state::{ReportState, Route};
 use crate::ui::{Prefill, ReportContext};
 
 fn context() -> ReportContext {
@@ -69,10 +70,8 @@ fn a_second_open_fills_empty_fields_but_never_replaces_text(cx: &mut TestAppCont
 fn closing_closes_only_the_report_and_it_can_reopen(cx: &mut TestAppContext) {
     init(cx);
     cx.update(|cx| {
-        cx.open_window(WindowOptions::default(), |_, cx| {
-            gpui_kit::AppContext::new(cx, |_| Empty)
-        })
-        .unwrap();
+        cx.open_window(WindowOptions::default(), |_, cx| cx.new(|_| Empty))
+            .unwrap();
     });
     open_with(cx, None);
     assert_eq!(cx.windows().len(), 2);
@@ -103,4 +102,48 @@ fn escape_keeps_a_window_with_typed_text(cx: &mut TestAppContext) {
     cx.simulate_input(handle, "typed");
     press_escape(cx);
     assert_eq!(cx.windows().len(), 1);
+}
+
+#[gpui_kit::test]
+fn escape_keeps_a_window_with_a_chosen_kind_log_or_screenshot(cx: &mut TestAppContext) {
+    init(cx);
+    open_with(cx, None);
+    let state = report(cx, |view, _| view.form.state.clone());
+    let changes: [fn(&mut ReportState); 3] = [
+        |state| state.kind = 1,
+        |state| state.attached = vec![0],
+        |state| state.screenshots = vec!["a.png".into()],
+    ];
+    for change in changes {
+        state.update(cx, |state, _| {
+            *state = ReportState::default();
+            change(state);
+        });
+        press_escape(cx);
+        assert_eq!(cx.windows().len(), 1);
+    }
+}
+
+#[gpui_kit::test]
+fn a_gh_failure_without_a_browser_fallback_keeps_the_text(cx: &mut TestAppContext) {
+    init(cx);
+    let mut context = context();
+    context.config.features.browser_fallback = false;
+    let prefill = Prefill::of("Crash", Some("detail"));
+    cx.update(|cx| open(cx, context, Some(prefill)));
+    cx.run_until_parked();
+    let form = report(cx, |view, _| view.form.clone());
+    // `gh_path` is empty, so filing fails.
+    form.state.update(cx, |state, _| state.route = Route::Gh);
+    let handle = cx.update(|cx| cx.global::<OpenReport>().window);
+    cx.update_window(handle, |_, window, cx| form.report(window, cx))
+        .unwrap();
+    cx.run_until_parked();
+
+    assert_eq!(cx.windows().len(), 1);
+    assert!(!form.state.read_with(cx, |state, _| state.sending));
+    let subject = report(cx, |view, cx| {
+        view.form.subject.read(cx).value().to_string()
+    });
+    assert_eq!(subject, "Crash");
 }
