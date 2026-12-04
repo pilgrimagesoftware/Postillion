@@ -1,4 +1,4 @@
-//! The kinds of issue the dialog can file, such as a bug or a feature
+//! The kinds of issue the window can file, such as a bug or a feature
 //! request. A kind decides the GitHub label and the fields' hints.
 
 use super::text::{Lookup, keys, text};
@@ -6,7 +6,7 @@ use super::text::{Lookup, keys, text};
 /// One kind of issue an app offers. Text is the app's own, already localized.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Kind {
-    /// The choice's name in the dialog.
+    /// The choice's name in the window.
     pub name: String,
     /// The repository label the issue is filed under. `None` uses the
     /// context's `label`.

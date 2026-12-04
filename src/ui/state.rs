@@ -1,4 +1,4 @@
-//! The dialog's state beside its fields: how Report will file, and whether a
+//! The window's state beside its fields: how Report will file, and whether a
 //! report is on its way through `gh`.
 
 use std::path::PathBuf;

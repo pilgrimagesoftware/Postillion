@@ -57,7 +57,7 @@ fn is_image(path: &Path) -> bool {
         .is_some_and(|extension| EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str()))
 }
 
-/// What the dialog and the body show for `path`: its file name, not the full
+/// What the window and the body show for `path`: its file name, not the full
 /// path, which would name the user's home directory. Empty when the path has
 /// no file name.
 pub fn file_name(path: &Path) -> String {

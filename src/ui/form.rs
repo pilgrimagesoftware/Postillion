@@ -1,9 +1,9 @@
-//! The dialog's fields, diagnostics and buttons, and the Report action.
+//! The report window's fields, diagnostics and buttons, and the Report action.
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Selectable as _, WindowExt as _};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Selectable as _};
 use gpui_kit::*;
 
 use super::context::ReportContext;
@@ -17,6 +17,8 @@ pub struct Form {
     pub description: Entity<TextareaState>,
     pub state: Entity<ReportState>,
     pub context: ReportContext,
+    /// The window active when the report opened.
+    pub origin: Option<AnyWindowHandle>,
 }
 
 impl Form {
@@ -79,7 +81,7 @@ impl Form {
             .into_any_element()
     }
 
-    /// A muted line of the dialog's text for `key`.
+    /// A muted line of the window's text for `key`.
     fn hint(&self, key: &str, cx: &App) -> Div {
         div()
             .text_xs()
@@ -247,9 +249,9 @@ impl Form {
                 Button::new("report-issue-cancel")
                     .label(text(lookup, keys::CANCEL))
                     .ghost()
-                    // The filing can't be cancelled, so neither can the dialog.
+                    // The filing can't be cancelled, so neither can the window.
                     .disabled(sending)
-                    .on_click(|_, window, cx| window.close_dialog(cx)),
+                    .on_click(|_, window, _| window.remove_window()),
             )
             .child(
                 Button::new("report-issue-report")
@@ -271,5 +273,5 @@ impl Form {
     }
 }
 
-/// The dialog's line saying how Report will file, for tests and accessibility.
+/// The window's line saying how Report will file, for tests and accessibility.
 const ROUTE_LINE: &str = "report-issue-route";

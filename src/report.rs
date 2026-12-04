@@ -93,7 +93,7 @@ pub struct Report {
     pub screenshots: Vec<PathBuf>,
     /// The app's text lookup, for the headings the body writes.
     pub lookup: Option<Lookup>,
-    /// [`Config::scrub_rules`]; [`submit`](crate::submit()) and the dialog
+    /// [`Config::scrub_rules`]; [`submit`](crate::submit()) and the window
     /// fill it in.
     pub scrub_rules: Vec<ScrubRule>,
 }
