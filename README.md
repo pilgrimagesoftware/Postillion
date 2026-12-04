@@ -40,13 +40,15 @@ Logs: list `postillion::LogSource { name, copy_name, path }` values in `ReportCo
 Scrub rules: the built-in scrub can't know the shape of your app's own secrets. Add rules to `Config::scrub_rules` and they're removed from the title, description, diagnostics, screenshot names and every attached log:
 
 ```rust
+use postillion::{Config, ScrubRule};
+
 let mut config = Config::new("pilgrimagesoftware/Fernrohr-App")?;
 config.scrub_rules.push(ScrubRule::new(r"acme_[A-Za-z0-9]{16,}", "<acme-token>")?);
 ```
 
 Headless callers that read logs pass the same rules to `logs::read_all`.
 
-Labels: only users with triage access may label an issue, so when `gh` refuses a labeled filing, `GhRunner` tries once more without the label.
+Labels: only users with triage access may label an issue, so when `gh` exits 1 with an error naming the label, `GhRunner` tries once more without it. Other failures aren't retried, since the issue may exist. GitHub can also drop a label without an error.
 
 Window behavior: `ui::open` opens a separate, non-modal window, with or without another window open; a second call raises it, and applies a prefill only while both fields are empty. Escape closes it only while the fields are unchanged; Cancel and the title bar close it at any time except while `gh` is filing. The result toast appears on the window that was active when it opened. Report is disabled until `gh` readiness is known. Set `ReportContext::open_url` to an opener that returns whether it worked, and a failure keeps the window and its text; `None` uses gpui's opener, which can't report failure. When the browser link is too short for the report, the full text is copied to the clipboard.
 
@@ -89,6 +91,7 @@ Text: every string in the window is looked up through `ReportContext::lookup`, a
 | `report_issue.screenshots.hint` | Drag screenshots onto the issue in GitHub; they aren't uploaded for you. | |
 | `report_issue.open_failed` | The browser couldn't be opened. Your report is still here. | |
 | `report_issue.copied` | The report was too long for the link. The full text is on your clipboard: paste it into the issue. | |
+| `report_issue.failed_and_open_failed` | The GitHub CLI couldn't file it ({reason}) and the browser couldn't be opened. Check the repository for the issue before trying again. | `{reason}` |
 
 Headless submission, without the window:
 
