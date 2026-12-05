@@ -62,7 +62,9 @@ impl Form {
 
     /// How Report will file, over Cancel and Report. Drawn outside the
     /// scrolling fields so it stays in view.
-    pub fn footer(&self, cx: &App) -> impl IntoElement {
+    pub fn footer(
+        &self, on_cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static, cx: &App,
+    ) -> impl IntoElement {
         let state = self.state.read(cx);
         // Not while checking: Report must not guess the browser before gh answers.
         let enabled = !state.sending
@@ -82,7 +84,7 @@ impl Form {
             .flex_col()
             .gap_2()
             .child(self.hint(route_line, cx).id(ROUTE_LINE))
-            .child(self.buttons(enabled, state.sending))
+            .child(self.buttons(enabled, state.sending, on_cancel))
     }
 
     /// A muted line of the window's text for `key`.
@@ -243,7 +245,10 @@ impl Form {
             .children(lines)
     }
 
-    fn buttons(&self, enabled: bool, sending: bool) -> impl IntoElement {
+    fn buttons(
+        &self, enabled: bool, sending: bool,
+        on_cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> impl IntoElement {
         let lookup = self.context.lookup;
         div()
             .flex()
@@ -255,7 +260,7 @@ impl Form {
                     .ghost()
                     // The filing can't be cancelled, so neither can the window.
                     .disabled(sending)
-                    .on_click(|_, window, _| window.remove_window()),
+                    .on_click(on_cancel),
             )
             .child(
                 Button::new("report-issue-report")
