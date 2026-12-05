@@ -99,10 +99,12 @@ fn open_new(cx: &mut App, context: ReportContext, prefill: Option<Prefill>) {
 /// The window's root view: the form, scrolling when the window is short.
 struct ReportWindow {
     form: Form,
-    /// The fields as opened; Escape closes only while they are unchanged.
+    /// The fields as opened; closing asks first once they differ.
     initial: (String, String),
     /// Holds focus when no field does, so Escape still reaches the window.
     focus: FocusHandle,
+    /// A discard confirmation is showing.
+    confirming: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -133,9 +135,11 @@ impl ReportWindow {
             cx.subscribe(&description, |_, _, _: &InputEvent, cx| cx.notify()),
             cx.observe(&state, |_, _, cx| cx.notify()),
         ];
-        // Closing can't cancel a filing, so the window stays until it ends.
-        let sending = state.clone();
-        window.on_window_should_close(cx, move |_, cx| !sending.read(cx).sending);
+        let view = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            view.update(cx, |this, cx| this.may_close(window, cx))
+                .unwrap_or(true)
+        });
         subject.update(cx, |input, cx| input.focus(window, cx));
         check_route(state.clone(), window.window_handle(), &context, cx);
         Self {
@@ -148,11 +152,12 @@ impl ReportWindow {
             },
             initial: (subject_text, description_text),
             focus: cx.focus_handle(),
+            confirming: false,
             _subscriptions: subscriptions,
         }
     }
 
-    /// Whether Escape may close: nothing typed would be lost, nothing is filing.
+    /// Whether closing loses nothing: nothing typed or chosen, nothing filing.
     fn untouched(&self, cx: &App) -> bool {
         let state = self.form.state.read(cx);
         !state.sending
@@ -161,6 +166,47 @@ impl ReportWindow {
             && state.screenshots.is_empty()
             && self.form.subject.read(cx).value() == self.initial.0.as_str()
             && self.form.description.read(cx).value() == self.initial.1.as_str()
+    }
+
+    /// Answers a deliberate close: true when the window can go now. With
+    /// something entered, asks first and removes the window on "Discard".
+    fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.untouched(cx) {
+            return true;
+        }
+        // Closing can't cancel a filing, so the window stays until it ends.
+        if self.form.state.read(cx).sending || self.confirming {
+            return false;
+        }
+        self.confirming = true;
+        let lookup = self.form.context.lookup;
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            &text(lookup, keys::DISCARD_TITLE),
+            Some(&text(lookup, keys::DISCARD_DETAIL)),
+            &[
+                PromptButton::cancel(text(lookup, keys::DISCARD_KEEP)),
+                PromptButton::new(text(lookup, keys::DISCARD_CONFIRM)),
+            ],
+            cx,
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            let discard = answer.await == Ok(1);
+            let _ = this.update_in(cx, |this, window, _| {
+                this.confirming = false;
+                if discard {
+                    window.remove_window();
+                }
+            });
+        })
+        .detach();
+        false
+    }
+
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.may_close(window, cx) {
+            window.remove_window();
+        }
     }
 }
 
@@ -172,8 +218,8 @@ impl Render for ReportWindow {
         div()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if event.keystroke.key == "escape" && this.untouched(cx) {
-                    window.remove_window();
+                if event.keystroke.key == "escape" {
+                    this.close(window, cx);
                 }
             }))
             .size_full()
@@ -188,7 +234,10 @@ impl Render for ReportWindow {
                     .p_5()
                     .child(self.form.clone().render(cx)),
             )
-            .child(div().px_5().pb_5().pt_3().child(self.form.footer(cx)))
+            .child(div().px_5().pb_5().pt_3().child(self.form.footer(
+                cx.listener(|this, _, window, cx| this.close(window, cx)),
+                cx,
+            )))
     }
 }
 

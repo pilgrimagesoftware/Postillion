@@ -26,6 +26,14 @@ pub mod keys {
     pub const DESCRIPTION_PLACEHOLDER: &str = "report_issue.description_placeholder";
     /// The button that closes the window without filing.
     pub const CANCEL: &str = "report_issue.cancel";
+    /// The question asked before closing a report with something entered.
+    pub const DISCARD_TITLE: &str = "report_issue.discard.title";
+    /// The line under that question.
+    pub const DISCARD_DETAIL: &str = "report_issue.discard.detail";
+    /// Its button that returns to the report.
+    pub const DISCARD_KEEP: &str = "report_issue.discard.keep";
+    /// Its button that closes the window and drops the report.
+    pub const DISCARD_CONFIRM: &str = "report_issue.discard.confirm";
     /// The button that files the report.
     pub const REPORT: &str = "report_issue.report";
     /// The Report button's label while the report is being filed.
@@ -105,6 +113,10 @@ fn default(key: &str) -> &str {
         keys::DESCRIPTION_LABEL => "Description",
         keys::DESCRIPTION_PLACEHOLDER => "Steps to reproduce, and what you expected instead.",
         keys::CANCEL => "Cancel",
+        keys::DISCARD_TITLE => "Discard this report?",
+        keys::DISCARD_DETAIL => "What you entered will be lost.",
+        keys::DISCARD_KEEP => "Keep Editing",
+        keys::DISCARD_CONFIRM => "Discard",
         keys::REPORT => "Report",
         keys::REPORTING => "Reporting\u{2026}",
         keys::ROUTE_CHECKING => "Checking for the GitHub CLI\u{2026}",
@@ -266,6 +278,10 @@ mod tests {
             keys::FILED_SCREENSHOTS,
             keys::FILED_SCREENSHOTS_BY_HAND,
             keys::CANCEL,
+            keys::DISCARD_TITLE,
+            keys::DISCARD_DETAIL,
+            keys::DISCARD_KEEP,
+            keys::DISCARD_CONFIRM,
             keys::REPORT,
             keys::LOGS_HEADING,
             keys::LOGS_BY_HAND,
