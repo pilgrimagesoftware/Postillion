@@ -35,26 +35,41 @@ impl Form {
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(text(lookup, key))
         };
+        let theme = cx.theme();
+        let theme_color = theme.muted_foreground;
+        let rule = theme.border;
+        let divider = move || div().flex_none().w_full().h(px(1.)).my_2().bg(rule);
+        // The muted text color, faded: some host themes draw `input` and
+        // `border` too faint to find an unfocused field.
+        let field = theme_color.opacity(0.35);
         // Fills the scroll area so the description takes the spare height.
         let mut column = div().flex().flex_col().flex_grow(1.).gap_2();
         if self.context.kinds.len() > 1 {
             column = column
                 .child(label(keys::KIND_LABEL))
-                .child(self.kind_chooser(kind));
+                .child(self.kind_chooser(kind))
+                .child(divider());
         }
         let mut column = column
             .child(label(keys::SUBJECT_LABEL))
-            .child(Input::new(&self.subject).w_full())
+            .child(Input::new(&self.subject).w_full().border_color(field))
+            .child(divider())
             .child(label(keys::DESCRIPTION_LABEL))
             .child(
                 div()
                     .debug_selector(|| "report-issue-description".into())
                     .flex_1()
                     .min_h(px(120.))
-                    .child(Textarea::new(&self.description).w_full().h_full()),
+                    .child(
+                        Textarea::new(&self.description)
+                            .w_full()
+                            .h_full()
+                            .border_color(field),
+                    ),
             );
         if self.context.config.features.diagnostics {
             column = column
+                .child(divider())
                 .child(label(keys::DIAGNOSTICS_LABEL))
                 .child(self.hint(keys::DIAGNOSTICS_HINT, cx))
                 .child(self.hint(keys::PUBLIC_NOTE, cx))
@@ -65,15 +80,19 @@ impl Form {
                         .text_xs(),
                 );
         } else {
-            column = column.child(self.hint(keys::PUBLIC_NOTE, cx));
+            column = column
+                .child(divider())
+                .child(self.hint(keys::PUBLIC_NOTE, cx));
         }
         if self.context.offers_logs(kind) {
             column = column
+                .child(divider())
                 .child(label(keys::LOGS_LABEL))
                 .child(self.logs_box(cx));
         }
         if self.context.config.features.screenshots {
             column = column
+                .child(divider())
                 .child(label(keys::SCREENSHOTS_LABEL))
                 .child(self.screenshots_box(cx));
         }
