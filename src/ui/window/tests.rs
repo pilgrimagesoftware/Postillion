@@ -91,7 +91,7 @@ fn the_window_cannot_be_closed_while_filing(cx: &mut TestAppContext) {
     let state = report(cx, |view, _| view.form.state.clone());
     state.update(cx, |state, _| state.sending = true);
     assert!(!close_requested(cx));
-    assert!(!report(cx, |view, cx| view.untouched(cx)));
+    assert!(!cx.has_pending_prompt());
 }
 
 #[gpui_kit::test]
@@ -101,7 +101,31 @@ fn escape_keeps_a_window_with_typed_text(cx: &mut TestAppContext) {
     let handle = cx.update(|cx| cx.global::<OpenReport>().window);
     cx.simulate_input(handle, "typed");
     press_escape(cx);
+    assert!(cx.has_pending_prompt());
     assert_eq!(cx.windows().len(), 1);
+}
+
+#[gpui_kit::test]
+fn closing_a_touched_window_asks_and_obeys_the_answer(cx: &mut TestAppContext) {
+    init(cx);
+    open_with(cx, None);
+    let handle = cx.update(|cx| cx.global::<OpenReport>().window);
+    cx.simulate_input(handle, "typed");
+
+    // Title bar, then Cancel's path; "Keep Editing" leaves the window.
+    assert!(!close_requested(cx));
+    cx.simulate_prompt_answer("Keep Editing");
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), 1);
+
+    let view = cx.update(|cx| cx.global::<OpenReport>().view.upgrade().expect("open"));
+    cx.update_window(handle, |_, window, cx| {
+        view.update(cx, |view, cx| view.close(window, cx))
+    })
+    .unwrap();
+    cx.simulate_prompt_answer("Discard");
+    cx.run_until_parked();
+    assert!(cx.windows().is_empty());
 }
 
 #[gpui_kit::test]
@@ -121,6 +145,8 @@ fn escape_keeps_a_window_with_a_chosen_kind_log_or_screenshot(cx: &mut TestAppCo
         });
         press_escape(cx);
         assert_eq!(cx.windows().len(), 1);
+        cx.simulate_prompt_answer("Keep Editing");
+        cx.run_until_parked();
     }
 }
 

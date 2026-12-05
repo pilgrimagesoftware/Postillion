@@ -50,7 +50,7 @@ Headless callers that read logs pass the same rules to `logs::read_all`.
 
 Labels: only users with triage access may label an issue, so when `gh` exits 1 with an error naming the label, `GhRunner` tries once more without it. Other failures aren't retried, since the issue may exist. GitHub can also drop a label without an error.
 
-Window behavior: `ui::open` opens a separate, non-modal window, with or without another window open; a second call raises it, and applies a prefill only while both fields are empty. Escape closes it only while nothing was typed or chosen; Cancel and the title bar close it at any time except while `gh` is filing. That guard covers only the report window's own close request: a host that quits, or removes the window itself, bypasses it, and the issue may or may not have been filed. The result toast appears on the window that was active when it opened. Report is disabled until `gh` readiness is known. Set `ReportContext::open_url` to an opener that returns whether it worked, and a failure keeps the window and its text; `None` uses gpui's opener, which can't report failure. When the browser link is too short for the report, the full text is copied to the clipboard.
+Window behavior: `ui::open` opens a separate, non-modal window, with or without another window open; a second call raises it, and applies a prefill only while both fields are empty. Cancel, Escape and the title bar close it at once while nothing was typed or chosen; otherwise it asks before discarding. None of them close it while `gh` is filing. That guard covers only the report window's own close request: a host that quits, or removes the window itself, bypasses it, and the issue may or may not have been filed. The result toast appears on the window that was active when it opened. Report is disabled until `gh` readiness is known. Set `ReportContext::open_url` to an opener that returns whether it worked, and a failure keeps the window and its text; `None` uses gpui's opener, which can't report failure. When the browser link is too short for the report, the full text is copied to the clipboard.
 
 Screenshots: GitHub has no upload API, so the window lets the reporter pick up to 5 images (png, jpg, jpeg, gif), the body names them by file name only, and after filing the window opens the issue's page and calls `ReportContext::reveal` on each file so it is one drag away. Without a `reveal`, the toast tells the reporter to attach them by hand. Files are never read. Headless callers set `Report::screenshots` and `Report::lookup`.
 
@@ -64,6 +64,10 @@ Text: every string in the window is looked up through `ReportContext::lookup`, a
 | `report_issue.description_label`     | Description                                                  |              |
 | `report_issue.description_placeholder` | Steps to reproduce, and what you expected instead.         |              |
 | `report_issue.cancel`                | Cancel                                                       |              |
+| `report_issue.discard.title` | Discard this report? | |
+| `report_issue.discard.detail` | What you entered will be lost. | |
+| `report_issue.discard.keep` | Keep Editing | |
+| `report_issue.discard.confirm` | Discard | |
 | `report_issue.report`                | Report                                                       |              |
 | `report_issue.reporting`             | Reporting…                                                  |              |
 | `report_issue.route.checking`        | Checking for the GitHub CLI…                                |              |
