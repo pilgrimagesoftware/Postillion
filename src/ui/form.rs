@@ -3,7 +3,8 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Selectable as _};
+use gpui_kit::component::radio::{Radio, RadioGroup};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _};
 use gpui_kit::*;
 
 use super::context::ReportContext;
@@ -15,6 +16,8 @@ use crate::screenshots;
 pub struct Form {
     pub subject: Entity<InputState>,
     pub description: Entity<TextareaState>,
+    /// The diagnostics as read-only text, so they can be selected and copied.
+    pub diagnostics: Entity<TextareaState>,
     pub state: Entity<ReportState>,
     pub context: ReportContext,
     /// The window active when the report opened.
@@ -23,34 +26,56 @@ pub struct Form {
 
 impl Form {
     pub fn render(self, cx: &App) -> AnyElement {
-        let theme = cx.theme().clone();
         let state = self.state.read(cx);
         let (route, kind) = (state.route, state.kind);
         let lookup = self.context.lookup;
         let label = |key: &str| {
             div()
-                .text_xs()
-                .text_color(theme.muted_foreground)
+                .text_sm()
+                .font_weight(FontWeight::SEMIBOLD)
                 .child(text(lookup, key))
         };
-        let mut column = div().flex().flex_col().gap_2();
+        // Fills the scroll area so the description takes the spare height.
+        let mut column = div().flex().flex_col().flex_grow(1.).gap_2();
         if self.context.kinds.len() > 1 {
-            column = column.child(self.kind_chooser(kind));
+            column = column
+                .child(label(keys::KIND_LABEL))
+                .child(self.kind_chooser(kind));
         }
         let mut column = column
             .child(label(keys::SUBJECT_LABEL))
             .child(Input::new(&self.subject).w_full())
             .child(label(keys::DESCRIPTION_LABEL))
-            .child(Textarea::new(&self.description).w_full().h(px(120.)));
+            .child(
+                div()
+                    .debug_selector(|| "report-issue-description".into())
+                    .flex_1()
+                    .min_h(px(120.))
+                    .child(Textarea::new(&self.description).w_full().h_full()),
+            );
+        if self.context.config.features.diagnostics {
+            column = column
+                .child(label(keys::DIAGNOSTICS_LABEL))
+                .child(self.hint(keys::DIAGNOSTICS_HINT, cx))
+                .child(self.hint(keys::PUBLIC_NOTE, cx))
+                .child(
+                    Textarea::new(&self.diagnostics)
+                        .readonly(true)
+                        .w_full()
+                        .text_xs(),
+                );
+        } else {
+            column = column.child(self.hint(keys::PUBLIC_NOTE, cx));
+        }
         if self.context.offers_logs(kind) {
-            column = column.child(self.logs_box(cx));
+            column = column
+                .child(label(keys::LOGS_LABEL))
+                .child(self.logs_box(cx));
         }
         if self.context.config.features.screenshots {
-            column = column.child(self.screenshots_box(cx));
-        }
-        column = column.child(self.hint(keys::PUBLIC_NOTE, cx));
-        if self.context.config.features.diagnostics {
-            column = column.child(self.diagnostics_box(cx));
+            column = column
+                .child(label(keys::SCREENSHOTS_LABEL))
+                .child(self.screenshots_box(cx));
         }
         let logs_by_hand =
             route == Route::Browser && self.context.offers_logs(kind) && !state.attached.is_empty();
@@ -66,7 +91,8 @@ impl Form {
         &self, on_cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static, cx: &App,
     ) -> impl IntoElement {
         let state = self.state.read(cx);
-        // Not while checking: Report must not guess the browser before gh answers.
+        // Not while checking: Report must not guess the browser before gh
+        // answers.
         let enabled = !state.sending
             && matches!(state.route, Route::Gh | Route::Browser)
             && fields_filled(
@@ -81,9 +107,14 @@ impl Form {
         };
         div()
             .flex()
-            .flex_col()
+            .items_center()
             .gap_2()
-            .child(self.hint(route_line, cx).id(ROUTE_LINE))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(self.hint(route_line, cx).id(ROUTE_LINE)),
+            )
             .child(self.buttons(enabled, state.sending, on_cancel))
     }
 
@@ -95,17 +126,16 @@ impl Form {
             .child(text(self.context.lookup, key))
     }
 
-    /// One button per kind, the chosen one highlighted. Choosing swaps the
-    /// fields' hints; what was typed stays.
+    /// One radio choice per kind. Choosing swaps the fields' hints; what was
+    /// typed stays.
     fn kind_chooser(&self, chosen: usize) -> impl IntoElement {
-        let buttons = self.context.kinds.iter().enumerate().map(|(index, kind)| {
-            let form = self.clone();
-            Button::new(("report-issue-kind", index))
-                .label(kind.name.clone())
-                .selected(index == chosen)
-                .on_click(move |_, window, cx| form.choose_kind(index, window, cx))
-        });
-        div().flex().gap_2().children(buttons)
+        let form = self.clone();
+        RadioGroup::horizontal("report-issue-kind")
+            .children(self.context.kinds.iter().enumerate().map(|(index, kind)| {
+                Radio::new(("report-issue-kind", index)).label(kind.name.clone())
+            }))
+            .selected_index(Some(chosen))
+            .on_click(move |index, window, cx| form.choose_kind(*index, window, cx))
     }
 
     fn choose_kind(&self, index: usize, window: &mut Window, cx: &mut App) {
@@ -146,8 +176,8 @@ impl Form {
             .flex()
             .flex_col()
             .gap_1()
-            .children(boxes)
             .child(self.hint(keys::LOGS_HINT, cx))
+            .child(div().flex().gap_4().children(boxes))
     }
 
     /// The chosen screenshots with a remove button each, the add button, and
@@ -170,7 +200,21 @@ impl Form {
                         .on_click(move |_, window, cx| form.remove_screenshot(index, window, cx)),
                 )
         });
-        let mut column = div().flex().flex_col().gap_1().children(rows);
+        let hint = fill(
+            &text(lookup, keys::SCREENSHOTS_HINT),
+            &[("max", &screenshots::MAX_SCREENSHOTS.to_string())],
+        );
+        let mut column = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(hint),
+            )
+            .children(rows);
         if state.skipped > 0 {
             let note = fill(
                 &text(lookup, keys::SCREENSHOTS_SKIPPED),
@@ -184,11 +228,13 @@ impl Form {
             );
         }
         let form = self.clone();
-        column = column.child(self.hint(keys::SCREENSHOTS_HINT, cx));
         column.child(
-            Button::new("report-issue-screenshots-add")
-                .label(text(lookup, keys::SCREENSHOTS_ADD))
-                .on_click(move |_, window, cx| form.choose_screenshots(window, cx)),
+            div().flex().child(
+                Button::new("report-issue-screenshots-add")
+                    .label(text(lookup, keys::SCREENSHOTS_ADD))
+                    .ghost()
+                    .on_click(move |_, window, cx| form.choose_screenshots(window, cx)),
+            ),
         )
     }
 
@@ -227,24 +273,6 @@ impl Form {
         .detach();
     }
 
-    fn diagnostics_box(&self, cx: &App) -> impl IntoElement {
-        let theme = cx.theme().clone();
-        let lines = self.context.diagnostics.iter().map(|diagnostic| {
-            div()
-                .text_xs()
-                .text_color(theme.muted_foreground)
-                .child(format!("{}: {}", diagnostic.label, diagnostic.value))
-        });
-        div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .p_2()
-            .rounded(px(6.))
-            .bg(theme.muted)
-            .children(lines)
-    }
-
     fn buttons(
         &self, enabled: bool, sending: bool,
         on_cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -252,13 +280,14 @@ impl Form {
         let lookup = self.context.lookup;
         div()
             .flex()
-            .justify_end()
+            .flex_none()
             .gap_2()
             .child(
                 Button::new("report-issue-cancel")
                     .label(text(lookup, keys::CANCEL))
                     .ghost()
-                    // The filing can't be cancelled, so neither can the window.
+                    // The filing can't be cancelled, so neither
+                    // can the window.
                     .disabled(sending)
                     .on_click(on_cancel),
             )

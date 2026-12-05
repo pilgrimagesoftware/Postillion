@@ -173,3 +173,23 @@ fn a_gh_failure_without_a_browser_fallback_keeps_the_text(cx: &mut TestAppContex
     });
     assert_eq!(subject, "Crash");
 }
+
+#[gpui_kit::test]
+fn the_description_takes_the_height_the_window_gains(cx: &mut TestAppContext) {
+    init(cx);
+    open_with(cx, None);
+    let handle = cx.update(|cx| cx.global::<OpenReport>().window);
+    let mut window = gpui_kit::VisualTestContext::from_window(handle, cx);
+    let mut height_at = |height: f32| {
+        window.simulate_resize(gpui_kit::size(gpui_kit::px(560.), gpui_kit::px(height)));
+        window.run_until_parked();
+        window
+            .debug_bounds("report-issue-description")
+            .expect("drawn")
+            .size
+            .height
+    };
+    let short = height_at(900.);
+    let tall = height_at(1200.);
+    assert_eq!(tall - short, gpui_kit::px(300.));
+}

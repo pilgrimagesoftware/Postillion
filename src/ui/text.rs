@@ -16,6 +16,16 @@ pub type Lookup = fn(&str) -> Option<String>;
 pub mod keys {
     /// The window's title, and the heading of its warning and error toasts.
     pub const TITLE: &str = "report_issue.title";
+    /// The heading above the kind choices.
+    pub const KIND_LABEL: &str = "report_issue.kind_label";
+    /// The heading above the diagnostics.
+    pub const DIAGNOSTICS_LABEL: &str = "report_issue.diagnostics.label";
+    /// The line under that heading.
+    pub const DIAGNOSTICS_HINT: &str = "report_issue.diagnostics.hint";
+    /// The heading above the log checkboxes.
+    pub const LOGS_LABEL: &str = "report_issue.logs.label";
+    /// The heading above the screenshots.
+    pub const SCREENSHOTS_LABEL: &str = "report_issue.screenshots.label";
     /// The caption above the subject field.
     pub const SUBJECT_LABEL: &str = "report_issue.subject_label";
     /// The hint inside the empty subject field.
@@ -77,8 +87,8 @@ pub mod keys {
     pub const LOGS_BY_HAND: &str = "report_issue.logs.by_hand";
     /// A body line for a log that could not be read. `{log}` is its name.
     pub const LOGS_UNREADABLE: &str = "report_issue.logs.unreadable";
-    /// The note when the app cannot show the screenshots or log copies and the issue is
-    /// being composed in the browser.
+    /// The note when the app cannot show the screenshots or log copies and the
+    /// issue is being composed in the browser.
     pub const BROWSER_FILES_BY_HAND: &str = "report_issue.browser_files_by_hand";
     /// The note appended where a description or diagnostics block was cut
     /// because the issue body or the compose URL would be too long.
@@ -108,6 +118,11 @@ pub mod keys {
 fn default(key: &str) -> &str {
     match key {
         keys::TITLE => "Report Issue",
+        keys::KIND_LABEL => "Type",
+        keys::DIAGNOSTICS_LABEL => "Diagnostics",
+        keys::DIAGNOSTICS_HINT => "Attached to the report. Select the text to copy it.",
+        keys::LOGS_LABEL => "Logs",
+        keys::SCREENSHOTS_LABEL => "Screenshots",
         keys::SUBJECT_LABEL => "Subject",
         keys::SUBJECT_PLACEHOLDER => "Subject",
         keys::DESCRIPTION_LABEL => "Description",
@@ -150,9 +165,11 @@ fn default(key: &str) -> &str {
         keys::TRUNCATED => "[Truncated: too long for an issue.]",
         keys::FAILED => "The GitHub CLI couldn't file it ({reason}).",
         keys::ROUTE_BROWSER_LOGS => "Attach the revealed log copies to the issue yourself.",
-        keys::LOGS_HINT => "Logs can include file paths and agent names.",
+        keys::LOGS_HINT => {
+            "Attaches the end of each chosen log. Logs can include file paths and agent names."
+        }
         keys::SCREENSHOTS_HINT => {
-            "Drag screenshots onto the issue in GitHub; they aren't uploaded for you."
+            "PNG, JPEG or GIF, up to {max}. Drag them onto the issue in GitHub; they aren't uploaded for you."
         }
         keys::OPEN_FAILED => "The browser couldn't be opened. Your report is still here.",
         keys::COPIED => {
@@ -264,6 +281,11 @@ mod tests {
     fn every_key_has_an_english_default() {
         for key in [
             keys::TITLE,
+            keys::KIND_LABEL,
+            keys::DIAGNOSTICS_LABEL,
+            keys::DIAGNOSTICS_HINT,
+            keys::LOGS_LABEL,
+            keys::SCREENSHOTS_LABEL,
             keys::SUBJECT_LABEL,
             keys::SUBJECT_PLACEHOLDER,
             keys::DESCRIPTION_LABEL,
