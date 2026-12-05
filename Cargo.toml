@@ -1,6 +1,6 @@
 [package]
 name = "postillion"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "Shared report-an-issue logic and dialog for Pilgrimage Software GPUI apps"
 license = "MIT"
@@ -14,3 +14,6 @@ tempfile = "3.27.0"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"
+
+[dev-dependencies]
+gpui-kit = { version = "=0.12.0", features = ["test-support"] }

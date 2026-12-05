@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use crate::screenshots;
-use crate::scrub::scrub;
+use crate::scrub::{ScrubRule, apply_rules, scrub_with};
 use crate::ui::Lookup;
 
 /// A log the reporter chose to attach, already read.
@@ -43,6 +43,9 @@ impl Default for Features {
 pub struct Config {
     pub repo: String,
     pub features: Features,
+    /// Secrets of the app's own, removed from the report and every log on top
+    /// of the built-in [scrub](crate::scrub).
+    pub scrub_rules: Vec<ScrubRule>,
 }
 
 /// Why a [`Config`] was refused.
@@ -60,6 +63,7 @@ impl Config {
         Ok(Self {
             repo: repo.to_string(),
             features: Features::default(),
+            scrub_rules: Vec::new(),
         })
     }
 }
@@ -89,14 +93,18 @@ pub struct Report {
     pub screenshots: Vec<PathBuf>,
     /// The app's text lookup, for the headings the body writes.
     pub lookup: Option<Lookup>,
+    /// [`Config::scrub_rules`]; [`submit`](crate::submit()) and the window
+    /// fill it in.
+    pub scrub_rules: Vec<ScrubRule>,
 }
 
 impl Report {
     /// Drops what `features` disables and scrubs what remains, so nothing
     /// reaches the forge or the browser unscrubbed.
     pub fn prepared(&self, features: &Features, home: Option<&str>) -> Self {
+        let rules = &self.scrub_rules;
         let diagnostics = if features.diagnostics {
-            scrub(&self.diagnostics, home)
+            scrub_with(&self.diagnostics, home, rules)
         } else {
             String::new()
         };
@@ -104,11 +112,13 @@ impl Report {
             self.attachments
                 .iter()
                 .map(|attachment| Attachment {
-                    text: attachment.text.as_deref().map(|text| scrub(text, home)),
-                    path: attachment
-                        .path
-                        .as_ref()
-                        .map(|path| PathBuf::from(scrub(&path.to_string_lossy(), home))),
+                    text: attachment
+                        .text
+                        .as_deref()
+                        .map(|text| scrub_with(text, home, rules)),
+                    path: attachment.path.as_ref().map(|path| {
+                        PathBuf::from(scrub_with(&path.to_string_lossy(), home, rules))
+                    }),
                     name: attachment.name.clone(),
                 })
                 .collect()
@@ -116,8 +126,8 @@ impl Report {
             Vec::new()
         };
         Self {
-            title: self.title.trim().to_string(),
-            description: self.description.trim().to_string(),
+            title: apply_rules(self.title.trim(), rules),
+            description: apply_rules(self.description.trim(), rules),
             label: self.label.clone(),
             diagnostics,
             attachments,
@@ -127,6 +137,7 @@ impl Report {
                 Vec::new()
             },
             lookup: self.lookup,
+            scrub_rules: self.scrub_rules.clone(),
         }
     }
 }

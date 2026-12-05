@@ -1,4 +1,4 @@
-//! The dialog's state beside its fields: how Report will file, and whether a
+//! The window's state beside its fields: how Report will file, and whether a
 //! report is on its way through `gh`.
 
 use std::path::PathBuf;
@@ -6,7 +6,7 @@ use std::path::PathBuf;
 /// How Report files the issue.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Route {
-    /// `gh` readiness is still unknown; Report opens the browser until it is.
+    /// `gh` readiness is still unknown; Report waits.
     #[default]
     Checking,
     /// `gh` is ready and files the issue.

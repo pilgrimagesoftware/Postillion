@@ -15,6 +15,8 @@
 //! - email addresses, except `git@` remote hosts;
 //! - the home directory, which becomes `~`.
 //!
+//! An app adds its own [`ScrubRule`]s for secrets only it knows the shape of.
+//!
 //! The scrub errs towards removing too much. A reader can ask for a detail;
 //! nobody can take a published token back.
 
@@ -81,6 +83,63 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
         ),
     ]
 });
+
+/// A pattern of the app's own to remove, such as the format of a token it
+/// issues. Applied line by line.
+///
+/// ```
+/// use postillion::ScrubRule;
+/// use postillion::scrub::scrub_with;
+///
+/// let rule = ScrubRule::new(r"acme_[A-Za-z0-9]{16,}", "<acme-token>")?;
+/// let out = scrub_with("using acme_0123456789abcdef", None, &[rule]);
+/// assert_eq!(out, "using <acme-token>");
+/// # Ok::<(), regex::Error>(())
+/// ```
+#[derive(Debug, Clone)]
+pub struct ScrubRule {
+    pattern: Regex,
+    replacement: String,
+}
+
+impl ScrubRule {
+    /// Replaces each match of `pattern` with `replacement`, which may name
+    /// capture groups as `${name}`.
+    pub fn new(pattern: &str, replacement: impl Into<String>) -> Result<Self, regex::Error> {
+        Ok(Self {
+            pattern: Regex::new(pattern)?,
+            replacement: replacement.into(),
+        })
+    }
+}
+
+impl PartialEq for ScrubRule {
+    fn eq(&self, other: &Self) -> bool {
+        self.pattern.as_str() == other.pattern.as_str() && self.replacement == other.replacement
+    }
+}
+
+impl Eq for ScrubRule {}
+
+/// `text` with only the app's `rules` applied, for what the reporter typed.
+pub(crate) fn apply_rules(text: &str, rules: &[ScrubRule]) -> String {
+    text.split('\n')
+        .map(|line| {
+            rules.iter().fold(line.to_string(), |line, rule| {
+                rule.pattern
+                    .replace_all(&line, rule.replacement.as_str())
+                    .into_owned()
+            })
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// [`scrub`] with the app's `rules` applied first, so a built-in rule cannot
+/// eat part of a secret and leave the rest unrecognizable.
+pub fn scrub_with(log: &str, home: Option<&str>, rules: &[ScrubRule]) -> String {
+    scrub(&apply_rules(log, rules), home)
+}
 
 /// Returns `log` with every rule in the module applied. `home` is written as
 /// `~`.

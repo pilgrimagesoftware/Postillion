@@ -1,4 +1,4 @@
-//! The dialog's user-facing text, looked up through the host.
+//! The window's user-facing text, looked up through the host.
 //!
 //! An app that localizes passes a [`Lookup`] in its [`ReportContext`]; each
 //! string asks it for one of the [`keys`] and falls back to the English
@@ -11,10 +11,10 @@
 /// the English default.
 pub type Lookup = fn(&str) -> Option<String>;
 
-/// The keys the dialog looks up. Renaming one is a breaking change: a host's
+/// The keys the window looks up. Renaming one is a breaking change: a host's
 /// translations are filed under these names.
 pub mod keys {
-    /// The dialog's title, and the heading of its warning and error toasts.
+    /// The window's title, and the heading of its warning and error toasts.
     pub const TITLE: &str = "report_issue.title";
     /// The caption above the subject field.
     pub const SUBJECT_LABEL: &str = "report_issue.subject_label";
@@ -24,8 +24,16 @@ pub mod keys {
     pub const DESCRIPTION_LABEL: &str = "report_issue.description_label";
     /// The hint inside the empty description field.
     pub const DESCRIPTION_PLACEHOLDER: &str = "report_issue.description_placeholder";
-    /// The button that closes the dialog without filing.
+    /// The button that closes the window without filing.
     pub const CANCEL: &str = "report_issue.cancel";
+    /// The question asked before closing a report with something entered.
+    pub const DISCARD_TITLE: &str = "report_issue.discard.title";
+    /// The line under that question.
+    pub const DISCARD_DETAIL: &str = "report_issue.discard.detail";
+    /// Its button that returns to the report.
+    pub const DISCARD_KEEP: &str = "report_issue.discard.keep";
+    /// Its button that closes the window and drops the report.
+    pub const DISCARD_CONFIRM: &str = "report_issue.discard.confirm";
     /// The button that files the report.
     pub const REPORT: &str = "report_issue.report";
     /// The Report button's label while the report is being filed.
@@ -78,9 +86,24 @@ pub mod keys {
     /// The error toast's body when `gh` failed and there is no browser
     /// fallback. `{reason}` is why `gh` failed.
     pub const FAILED: &str = "report_issue.failed";
+    /// The line saying what the report publishes.
+    pub const PUBLIC_NOTE: &str = "report_issue.public_note";
+    /// The error toast when `gh` failed and the browser could not be opened
+    /// either. `{reason}` is why `gh` failed.
+    pub const FAILED_AND_OPEN_FAILED: &str = "report_issue.failed_and_open_failed";
+    /// The line when Report will use the browser and logs are checked.
+    pub const ROUTE_BROWSER_LOGS: &str = "report_issue.route.browser_logs";
+    /// The note under the log checkboxes.
+    pub const LOGS_HINT: &str = "report_issue.logs.hint";
+    /// The note under the screenshot list.
+    pub const SCREENSHOTS_HINT: &str = "report_issue.screenshots.hint";
+    /// The error toast when the browser couldn't be opened.
+    pub const OPEN_FAILED: &str = "report_issue.open_failed";
+    /// The warning when the full text went to the clipboard.
+    pub const COPIED: &str = "report_issue.copied";
 }
 
-/// The English text for `key`, or the key itself for one the dialog does not
+/// The English text for `key`, or the key itself for one the window does not
 /// define. In the order of [`keys`].
 fn default(key: &str) -> &str {
     match key {
@@ -90,6 +113,10 @@ fn default(key: &str) -> &str {
         keys::DESCRIPTION_LABEL => "Description",
         keys::DESCRIPTION_PLACEHOLDER => "Steps to reproduce, and what you expected instead.",
         keys::CANCEL => "Cancel",
+        keys::DISCARD_TITLE => "Discard this report?",
+        keys::DISCARD_DETAIL => "What you entered will be lost.",
+        keys::DISCARD_KEEP => "Keep Editing",
+        keys::DISCARD_CONFIRM => "Discard",
         keys::REPORT => "Report",
         keys::REPORTING => "Reporting\u{2026}",
         keys::ROUTE_CHECKING => "Checking for the GitHub CLI\u{2026}",
@@ -122,6 +149,19 @@ fn default(key: &str) -> &str {
         }
         keys::TRUNCATED => "[Truncated: too long for an issue.]",
         keys::FAILED => "The GitHub CLI couldn't file it ({reason}).",
+        keys::ROUTE_BROWSER_LOGS => "Attach the revealed log copies to the issue yourself.",
+        keys::LOGS_HINT => "Logs can include file paths and agent names.",
+        keys::SCREENSHOTS_HINT => {
+            "Drag screenshots onto the issue in GitHub; they aren't uploaded for you."
+        }
+        keys::OPEN_FAILED => "The browser couldn't be opened. Your report is still here.",
+        keys::COPIED => {
+            "The report was too long for the link. The full text is on your clipboard: paste it into the issue."
+        }
+        keys::FAILED_AND_OPEN_FAILED => {
+            "The GitHub CLI couldn't file it ({reason}) and the browser couldn't be opened. Check the repository for the issue before trying again."
+        }
+        keys::PUBLIC_NOTE => "The issue and its diagnostics are public.",
         other => other,
     }
 }
@@ -238,6 +278,10 @@ mod tests {
             keys::FILED_SCREENSHOTS,
             keys::FILED_SCREENSHOTS_BY_HAND,
             keys::CANCEL,
+            keys::DISCARD_TITLE,
+            keys::DISCARD_DETAIL,
+            keys::DISCARD_KEEP,
+            keys::DISCARD_CONFIRM,
             keys::REPORT,
             keys::LOGS_HEADING,
             keys::LOGS_BY_HAND,
@@ -251,6 +295,13 @@ mod tests {
             keys::FILED_TITLE,
             keys::FALLBACK,
             keys::FAILED,
+            keys::PUBLIC_NOTE,
+            keys::FAILED_AND_OPEN_FAILED,
+            keys::ROUTE_BROWSER_LOGS,
+            keys::LOGS_HINT,
+            keys::SCREENSHOTS_HINT,
+            keys::OPEN_FAILED,
+            keys::COPIED,
         ] {
             assert_ne!(default(key), key, "{key} has no default");
         }

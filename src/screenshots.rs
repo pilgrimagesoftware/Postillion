@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::scrub::scrub;
+use crate::scrub::{ScrubRule, scrub_with};
 use crate::ui::{Lookup, keys, text};
 
 /// How many screenshots a report can name. The cap keeps an accidental
@@ -57,7 +57,7 @@ fn is_image(path: &Path) -> bool {
         .is_some_and(|extension| EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str()))
 }
 
-/// What the dialog and the body show for `path`: its file name, not the full
+/// What the window and the body show for `path`: its file name, not the full
 /// path, which would name the user's home directory. Empty when the path has
 /// no file name.
 pub fn file_name(path: &Path) -> String {
@@ -68,20 +68,22 @@ pub fn file_name(path: &Path) -> String {
 
 /// A file name made safe for a markdown code span in a public issue: control
 /// characters and backticks removed, then scrubbed like any other text.
-fn display_name(path: &Path) -> String {
+fn display_name(path: &Path, rules: &[ScrubRule]) -> String {
     let name: String = file_name(path)
         .chars()
         .filter(|c| !c.is_control() && *c != '`')
         .collect();
-    scrub(&name, None)
+    scrub_with(&name, None, rules)
 }
 
 /// The body's screenshots section: a heading, a line saying the reporter adds
 /// them, and each file's name. Empty when there is nothing to name.
-pub fn body_section(screenshots: &[PathBuf], lookup: Option<Lookup>) -> String {
+pub fn body_section(
+    screenshots: &[PathBuf], lookup: Option<Lookup>, rules: &[ScrubRule],
+) -> String {
     let names: String = screenshots
         .iter()
-        .map(|path| display_name(path))
+        .map(|path| display_name(path, rules))
         .filter(|name| !name.is_empty())
         .map(|name| format!("- `{name}`\n"))
         .collect();
@@ -132,14 +134,22 @@ mod tests {
 
     #[test]
     fn body_names_files_without_their_directory() {
-        let section = body_section(&paths(&["/Users/ann/Desktop/shot.png"]), None);
+        let section = body_section(&paths(&["/Users/ann/Desktop/shot.png"]), None, &[]);
         assert!(section.contains("- `shot.png`"));
         assert!(!section.contains("/Users/ann"));
     }
 
     #[test]
+    fn host_rules_run_before_the_built_in_ones() {
+        // The built-in email rule would otherwise eat part of the match.
+        let rules = [ScrubRule::new(r"key-a@b\.io", "<key>").unwrap()];
+        let section = body_section(&paths(&["/a/key-a@b.io.png"]), None, &rules);
+        assert!(section.contains("<key>"), "{section}");
+    }
+
+    #[test]
     fn no_screenshots_no_section() {
-        assert_eq!(body_section(&[], None), "");
+        assert_eq!(body_section(&[], None, &[]), "");
     }
 
     #[test]
@@ -160,13 +170,13 @@ mod tests {
 
     #[test]
     fn a_backtick_or_newline_in_a_name_cannot_break_the_code_span() {
-        let section = body_section(&paths(&["/a/we`ird\nname.png"]), None);
+        let section = body_section(&paths(&["/a/we`ird\nname.png"]), None, &[]);
         assert!(section.contains("- `weirdname.png`"));
     }
 
     #[test]
     fn a_path_without_a_file_name_is_left_out() {
-        assert_eq!(body_section(&paths(&["/"]), None), "");
+        assert_eq!(body_section(&paths(&["/"]), None, &[]), "");
     }
 
     #[test]
@@ -174,7 +184,7 @@ mod tests {
         fn german(key: &str) -> Option<String> {
             (key == keys::SCREENSHOTS_HEADING).then(|| "Bildschirmfotos".to_string())
         }
-        let section = body_section(&paths(&["/a/x.png"]), Some(german));
+        let section = body_section(&paths(&["/a/x.png"]), Some(german), &[]);
         assert!(section.contains("### Bildschirmfotos"));
     }
 }

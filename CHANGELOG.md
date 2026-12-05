@@ -1,4 +1,23 @@
 
+## 0.3.0 - 2026-12-04
+
+### <!-- 0 -->🚀 Features
+- Add host scrub rules and retry refused labels **[BREAKING]**
+- Retry only label refusals and scrub screenshot names first **[BREAKING]**
+- Confirm before discarding a report with something entered
+
+
+### <!-- 1 -->🐛 Bug Fixes
+- Keep the report when the dialog can't deliver it **[BREAKING]**
+- Open Report Issue in its own window
+- Keep the report when gh fails and nothing else takes it **[BREAKING]**
+- Keep Report in view and guard chosen content from Escape
+
+
+### <!-- 10 -->💼 Other
+- Bump actions/checkout from 4 to 7
+
+
 ## 0.2.0 - 2026-12-03
 
 ### <!-- 0 -->🚀 Features
