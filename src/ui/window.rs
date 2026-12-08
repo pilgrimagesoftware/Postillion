@@ -128,6 +128,16 @@ impl ReportWindow {
             input.set_value(description_text.clone(), window, cx);
             input
         });
+        let lines = context
+            .diagnostics
+            .iter()
+            .map(|diagnostic| format!("{}: {}", diagnostic.label, diagnostic.value))
+            .collect::<Vec<_>>();
+        let diagnostics = cx.new(|cx| {
+            let mut input = TextareaState::new(window, cx).auto_grow(1, 8);
+            input.set_value(lines.join("\n"), window, cx);
+            input
+        });
         let state = cx.new(|_| ReportState::default());
         // Report's enabled state follows the fields and the route.
         let subscriptions = vec![
@@ -146,6 +156,7 @@ impl ReportWindow {
             form: Form {
                 subject,
                 description,
+                diagnostics,
                 state,
                 context,
                 origin,
@@ -230,6 +241,8 @@ impl Render for ReportWindow {
                 div()
                     .flex_1()
                     .min_h_0()
+                    .flex()
+                    .flex_col()
                     .overflow_y_scrollbar()
                     .p_5()
                     .child(self.form.clone().render(cx)),

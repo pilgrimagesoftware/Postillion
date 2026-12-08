@@ -1,4 +1,11 @@
 
+## 0.3.1 - 2026-12-08
+
+### <!-- 1 -->🐛 Bug Fixes
+- Restore the headed report layout and let the description grow
+- Divide the report sections and outline the unfocused fields
+
+
 ## 0.3.0 - 2026-12-04
 
 ### <!-- 0 -->🚀 Features

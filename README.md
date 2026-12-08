@@ -59,6 +59,11 @@ Text: every string in the window is looked up through `ReportContext::lookup`, a
 | Key                                  | English default                                              | Placeholders |
 |--------------------------------------|--------------------------------------------------------------|--------------|
 | `report_issue.title`                 | Report Issue                                                 |              |
+| `report_issue.kind_label` | Type | |
+| `report_issue.diagnostics.label` | Diagnostics | |
+| `report_issue.diagnostics.hint` | Attached to the report. Select the text to copy it. | |
+| `report_issue.logs.label` | Logs | |
+| `report_issue.screenshots.label` | Screenshots | |
 | `report_issue.subject_label`         | Subject                                                      |              |
 | `report_issue.subject_placeholder`   | Subject                                                      |              |
 | `report_issue.description_label`     | Description                                                  |              |
@@ -91,8 +96,8 @@ Text: every string in the window is looked up through `ReportContext::lookup`, a
 | `report_issue.truncated`            | [Truncated: too long for an issue.]                          |              |
 | `report_issue.failed`                | The GitHub CLI couldn't file it ({reason}).                  | `{reason}`   |
 | `report_issue.route.browser_logs` | Attach the revealed log copies to the issue yourself. | |
-| `report_issue.logs.hint` | Logs can include file paths and agent names. | |
-| `report_issue.screenshots.hint` | Drag screenshots onto the issue in GitHub; they aren't uploaded for you. | |
+| `report_issue.logs.hint` | Attaches the end of each chosen log. Logs can include file paths and agent names. | |
+| `report_issue.screenshots.hint` | PNG, JPEG or GIF, up to {max}. Drag them onto the issue in GitHub; they aren't uploaded for you. | `{max}` |
 | `report_issue.open_failed` | The browser couldn't be opened. Your report is still here. | |
 | `report_issue.copied` | The report was too long for the link. The full text is on your clipboard: paste it into the issue. | |
 | `report_issue.failed_and_open_failed` | The GitHub CLI couldn't file it ({reason}) and the browser couldn't be opened. Check the repository for the issue before trying again. | `{reason}` |
