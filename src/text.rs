@@ -1,11 +1,9 @@
 //! The window's user-facing text, looked up through the host.
 //!
-//! An app that localizes passes a [`Lookup`] in its [`ReportContext`]; each
+//! An app that localizes passes a [`Lookup`] in its `ReportContext`; each
 //! string asks it for one of the [`keys`] and falls back to the English
 //! default when the lookup is absent or has no entry. `{name}` markers in a
 //! string are replaced by [`fill`].
-//!
-//! [`ReportContext`]: super::ReportContext
 
 /// Answers a key from [`keys`] with the app's text for it, or `None` to use
 /// the English default.

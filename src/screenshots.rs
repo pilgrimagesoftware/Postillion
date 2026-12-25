@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::scrub::{ScrubRule, scrub_with};
-use crate::ui::{Lookup, keys, text};
+use crate::text::{Lookup, keys, text};
 
 /// How many screenshots a report can name. The cap keeps an accidental
 /// select-all in a screenshots folder from revealing dozens of files.

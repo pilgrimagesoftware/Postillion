@@ -103,7 +103,9 @@ Text: every string in the window is looked up through `ReportContext::lookup`, a
 | `report_issue.failed_and_open_failed` | The GitHub CLI couldn't file it ({reason}) and the browser couldn't be opened. Check the repository for the issue before trying again. | `{reason}` |
 | `report_issue.public_note` | The issue and its diagnostics are public. | |
 
-Headless submission, without the window:
+Headless submission, without the window (or `gpui-kit` dependency via
+`postillion = { ..., default-features = false }` for non-GPUI apps such as
+Tauri):
 
 ```rust
 use postillion::{Config, GhRunner, Report, submit};

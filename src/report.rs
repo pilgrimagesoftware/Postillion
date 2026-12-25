@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use crate::screenshots;
 use crate::scrub::{ScrubRule, apply_rules, scrub_with};
-use crate::ui::Lookup;
+use crate::text::Lookup;
 
 /// A log the reporter chose to attach, already read.
 #[derive(Debug, Clone, PartialEq, Eq)]
