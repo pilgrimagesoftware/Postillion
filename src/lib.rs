@@ -9,6 +9,8 @@ pub mod report;
 pub mod screenshots;
 pub mod scrub;
 pub mod submit;
+pub mod text;
+#[cfg(feature = "gpui")]
 pub mod ui;
 
 pub use forge::{ForgeRunner, GhRunner};
