@@ -71,6 +71,27 @@ fn quick_calls_open_one_window_and_keep_the_first_prefill(cx: &mut TestAppContex
     assert_eq!(subject, "first");
 }
 
+/// The window exists before the waiting calls are applied to it.
+#[gpui_kit::test]
+fn a_call_once_the_window_exists_does_not_overtake_a_waiting_one(cx: &mut TestAppContext) {
+    init(cx);
+    let _late = cx.update(|cx| {
+        cx.observe_global::<OpenReport>(|cx| {
+            open(cx, context(), Some(Prefill::of("late", None)));
+        })
+    });
+    cx.update(|cx| {
+        open(cx, context(), None);
+        open(cx, context(), Some(Prefill::of("first", None)));
+    });
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), 1);
+    let subject = report(cx, |view, cx| {
+        view.form.subject.read(cx).value().to_string()
+    });
+    assert_eq!(subject, "first");
+}
+
 #[gpui_kit::test]
 fn a_second_open_fills_empty_fields_but_never_replaces_text(cx: &mut TestAppContext) {
     init(cx);

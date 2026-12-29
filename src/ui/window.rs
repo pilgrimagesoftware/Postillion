@@ -25,8 +25,8 @@ struct OpenReport {
 
 impl Global for OpenReport {}
 
-/// Set while the report window is opening, which gpui does asynchronously: the
-/// prefills of the calls made meanwhile.
+/// Set from the request for a report window, which gpui opens asynchronously,
+/// until the calls made meanwhile are applied to it: their prefills, in order.
 #[derive(Default)]
 struct Opening(Vec<Option<Prefill>>);
 
@@ -38,12 +38,10 @@ impl Global for Opening {}
 pub fn open(cx: &mut App, context: ReportContext, prefill: Option<Prefill>) {
     // Deferred so a caller inside a window update works.
     cx.defer(move |cx| {
-        if raise(cx, prefill.as_ref()) {
-            return;
-        }
+        // First, since the window exists before the waiting calls reach it.
         if cx.has_global::<Opening>() {
             cx.global_mut::<Opening>().0.push(prefill);
-        } else {
+        } else if !raise(cx, prefill.as_ref()) {
             open_new(cx, context, prefill);
         }
     });
