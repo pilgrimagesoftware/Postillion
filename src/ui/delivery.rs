@@ -356,14 +356,17 @@ struct Draft {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::cell::Cell;
 
     use std::path::Path;
 
     use super::{ReportContext, https_url, kept_after_failure, reveal_all};
     use crate::report::Config;
 
-    static REVEALED: AtomicUsize = AtomicUsize::new(0);
+    thread_local! {
+        // Per thread, so tests running in parallel do not count each other's.
+        static REVEALED: Cell<usize> = const { Cell::new(0) };
+    }
 
     #[test]
     fn a_gh_failure_keeps_the_report_unless_the_browser_took_it() {
@@ -383,12 +386,12 @@ mod tests {
     }
 
     fn reveal_all_ok(_: &Path) -> bool {
-        REVEALED.fetch_add(1, Ordering::SeqCst);
+        REVEALED.set(REVEALED.get() + 1);
         true
     }
 
     fn reveal_one_fails(path: &Path) -> bool {
-        REVEALED.fetch_add(1, Ordering::SeqCst);
+        REVEALED.set(REVEALED.get() + 1);
         !path.ends_with("bad.png")
     }
 
@@ -408,18 +411,18 @@ mod tests {
 
     #[test]
     fn reveal_all_reports_success_and_shows_every_file() {
-        REVEALED.store(0, Ordering::SeqCst);
+        REVEALED.set(0);
         let files = [Path::new("/a/one.png"), Path::new("/a/two.png")];
         assert!(reveal_all(&context(Some(reveal_all_ok)), &files));
-        assert_eq!(REVEALED.load(Ordering::SeqCst), 2);
+        assert_eq!(REVEALED.get(), 2);
     }
 
     #[test]
     fn one_failed_reveal_fails_the_set_but_the_rest_are_still_shown() {
-        REVEALED.store(0, Ordering::SeqCst);
+        REVEALED.set(0);
         let files = [Path::new("/a/bad.png"), Path::new("/a/good.png")];
         assert!(!reveal_all(&context(Some(reveal_one_fails)), &files));
-        assert_eq!(REVEALED.load(Ordering::SeqCst), 2);
+        assert_eq!(REVEALED.get(), 2);
     }
 
     #[test]

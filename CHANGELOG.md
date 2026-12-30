@@ -1,4 +1,23 @@
 
+## 0.4.0 - 2026-12-30
+
+### <!-- 0 -->🚀 Features
+- Put gpui-kit and the `ui` module behind a `gpui` feature, on by default. Apps without GPUI can set `default-features = false` and use the rest of the crate
+- Make the text keys and lookup public as `postillion::text`. The existing `postillion::ui` paths still work
+
+
+### <!-- 1 -->🐛 Bug Fixes
+- Keep to one report window when it is opened again before it appears, and apply the waiting prefills in order
+
+
+### <!-- 10 -->💼 Other
+- Update gpui-kit from 0.12.0 to 1.2.0. An app that uses the `gpui` feature has to use the same gpui-kit release, 1.2.0
+
+
+### <!-- 6 -->🧪 Testing
+- Count reveals per test thread
+
+
 ## 0.3.1 - 2026-12-08
 
 ### <!-- 1 -->🐛 Bug Fixes

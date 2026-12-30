@@ -6,7 +6,7 @@ use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use crate::logs;
 use crate::report::{Attachment, Report};
 use crate::screenshots;
-use crate::ui::{fill, keys, text};
+use crate::text::{fill, keys, text};
 
 /// GitHub refuses an issue body past 65,536 characters; the body aims for this
 /// much, leaving room for the headings and fences it estimates.

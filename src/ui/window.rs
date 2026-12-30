@@ -25,14 +25,23 @@ struct OpenReport {
 
 impl Global for OpenReport {}
 
+/// Set from the request for a report window, which gpui opens asynchronously,
+/// until the calls made meanwhile are applied to it: their prefills, in order.
+#[derive(Default)]
+struct Opening(Vec<Option<Prefill>>);
+
+impl Global for Opening {}
+
 /// Opens the report window, its fields filled from `prefill`, or raises the one
 /// already open. A raised window takes the prefill only while both its fields
 /// are empty, so typed text is never replaced.
 pub fn open(cx: &mut App, context: ReportContext, prefill: Option<Prefill>) {
-    // Deferred so a caller inside a window update works, and so two quick
-    // calls can't both find no window open.
+    // Deferred so a caller inside a window update works.
     cx.defer(move |cx| {
-        if !raise(cx, prefill.as_ref()) {
+        // First, since the window exists before the waiting calls reach it.
+        if cx.has_global::<Opening>() {
+            cx.global_mut::<Opening>().0.push(prefill);
+        } else if !raise(cx, prefill.as_ref()) {
             open_new(cx, context, prefill);
         }
     });
@@ -82,18 +91,27 @@ fn open_new(cx: &mut App, context: ReportContext, prefill: Option<Prefill>) {
         window_min_size: Some(size(px(WIDTH), px(MIN_HEIGHT))),
         ..WindowOptions::default()
     };
-    let mut opened = None;
-    let result = cx.open_window(options, |window, cx| {
+    cx.set_global(Opening::default());
+    let window = cx.open_window(options, move |window, cx| {
         let view = cx.new(|cx| ReportWindow::new(context, prefill, origin, window, cx));
-        opened = Some(view.downgrade());
+        cx.set_global(OpenReport {
+            window: window.window_handle(),
+            view: view.downgrade(),
+        });
         cx.new(|cx| Root::new(view, window, cx))
     });
-    if let (Ok(handle), Some(view)) = (result, opened) {
-        cx.set_global(OpenReport {
-            window: handle.into(),
-            view,
+    cx.spawn(async move |cx| {
+        let opened = window.await.is_ok();
+        cx.update(|cx| {
+            let Opening(waiting) = cx.remove_global::<Opening>();
+            if opened {
+                for prefill in waiting {
+                    raise(cx, prefill.as_ref());
+                }
+            }
         });
-    }
+    })
+    .detach();
 }
 
 /// The window's root view: the form, scrolling when the window is short.
