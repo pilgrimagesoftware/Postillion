@@ -18,3 +18,9 @@ trim = true
 [git]
 conventional_commits = true
 filter_unconventional = true
+
+# Before 1.0, a breaking change raises the minor version (0.3 -> 0.4). Without
+# this, git-cliff would go straight to 1.0.0, which crates.io never lets go of.
+[bump]
+features_always_bump_minor = true
+breaking_always_bump_major = false
