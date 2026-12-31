@@ -11,6 +11,9 @@ pub struct Kind {
     /// The repository label the issue is filed under. `None` uses the
     /// context's `label`.
     pub label: Option<String>,
+    /// Put before the subject in the issue title, such as `[Bug]`, so kinds
+    /// stay apart where the reporter may not set labels.
+    pub title_prefix: Option<String>,
     /// The subject field's hint. `None` keeps the default.
     pub subject_placeholder: Option<String>,
     /// The description field's hint. `None` keeps the default.
