@@ -1,4 +1,10 @@
 
+## 0.5.0 - 2026-12-31
+
+### <!-- 0 -->🚀 Features
+- Let a report kind prefix the issue title with `Kind::title_prefix`, so kinds stay apart where the reporter may not set labels **[BREAKING]**: a `Kind` built field by field needs the new field
+
+
 ## 0.4.0 - 2026-12-30
 
 ### <!-- 0 -->🚀 Features
