@@ -9,8 +9,8 @@ mod prefill;
 mod state;
 mod window;
 
+pub use crate::text::{self, Lookup, fill, keys, text};
 pub use context::{Diagnostic, ReportContext, diagnostics_markdown};
 pub use kind::Kind;
 pub use prefill::Prefill;
-pub use crate::text::{self, Lookup, fill, keys, text};
 pub use window::open;
