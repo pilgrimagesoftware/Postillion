@@ -68,8 +68,15 @@ impl ReportContext {
     /// The report the window files for `subject` and `description` of kind
     /// `index`, before scrubbing.
     pub fn report(&self, subject: String, description: String, index: usize) -> Report {
+        let prefix = self
+            .kinds
+            .get(index)
+            .and_then(|kind| kind.title_prefix.as_deref());
         Report {
-            title: subject,
+            title: match prefix {
+                Some(prefix) => format!("{prefix} {}", subject.trim()),
+                None => subject,
+            },
             description,
             label: label_for(&self.kinds, index, self.label.as_deref()),
             diagnostics: diagnostics_markdown(&self.diagnostics),
@@ -139,6 +146,23 @@ mod tests {
     fn no_kinds_files_under_context_label() {
         let report = context(vec![], Some("bug")).report("t".into(), "d".into(), 0);
         assert_eq!(report.label.as_deref(), Some("bug"));
+    }
+
+    #[test]
+    fn kind_prefix_leads_the_title_and_compose_url() {
+        let mut kinds = kinds();
+        kinds[0].title_prefix = Some("[Bug]".into());
+        let context = context(kinds, None);
+        let report = context.report(" t ".into(), "d".into(), 0);
+        assert_eq!(report.title, "[Bug] t");
+        assert!(compose_url("o/r", &report).contains("title=%5BBug%5D%20t&"));
+        assert_eq!(context.report("t".into(), "d".into(), 1).title, "t");
+    }
+
+    #[test]
+    fn no_kind_leaves_the_title_alone() {
+        let report = context(vec![], None).report("t".into(), "d".into(), 0);
+        assert_eq!(report.title, "t");
     }
 
     #[test]
